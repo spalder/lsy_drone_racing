@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import tempfile
@@ -116,7 +117,7 @@ def create_mpcc_solver(
     generated_root = Path("c_generated_code/attitude_mpcc_v3").resolve()
     generated_root.mkdir(parents=True, exist_ok=True)
     instance = Path(tempfile.mkdtemp(prefix="instance_", dir=generated_root))
-    model.name = "attitude_mpcc_v3_" + instance.name
+    model.name = "attitude_mpcc_v3_" + hashlib.sha256(str(instance).encode()).hexdigest()[:16]
     symbolic = type(model.x)
     progress = symbolic.sym("progress")
     speed = symbolic.sym("progress_speed")

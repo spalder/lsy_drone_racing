@@ -1,0 +1,83 @@
+--- a/motion_capture_tracking/src/motion_capture_tracking_node.cpp
++++ b/motion_capture_tracking/src/motion_capture_tracking_node.cpp
+@@ -1,5 +1,8 @@
+ #include <chrono>
+ #include <cmath>
++#include <fstream>
++#include <sstream>
++#include <std_msgs/msg/string.hpp>
+ #include <iostream>
+ #include <map>
+ #include <memory>
+@@ -86,6 +89,9 @@
+   // Make a new client
+   std::map<std::string, std::string> cfg;
+   cfg["hostname"] = motionCaptureHostname;
++  if (motionCaptureType == "mock" && node->declare_parameter<bool>("timing_test_body", false)) {
++    cfg["rigid_bodies"] = "timing_probe(0,0,1,1,0,0,0)";
++  }
+ 
+   std::unique_ptr<libmotioncapture::MotionCapture> mocap(
+     libmotioncapture::MotionCapture::connect(motionCaptureType, cfg));
+@@ -161,11 +167,17 @@
+   std::chrono::steady_clock::time_point rate_window_start;
+   std::unordered_set<std::string> seen_target_names;
+ 
++  auto frame_metadata = node->create_publisher<std_msgs::msg::String>(
++      "/hardware_timing/bridge_frame", 100);
++  std::string boot_id;
++  std::ifstream("/proc/sys/kernel/random/boot_id") >> boot_id;
++  uint64_t timing_sequence = 0;
+   auto next_publish = std::chrono::steady_clock::now();
+ 
+   while (rclcpp::ok()) {
+     // Get a frame
+     mocap->waitForNextFrame();
++    ++timing_sequence;
+     const auto frame_arrival = std::chrono::steady_clock::now();
+ 
+     // Service ROS callbacks on every frame, not just on the ones that get published.
+@@ -274,6 +286,15 @@
+         }
+       }
+       // send TF, once per frame rather than once per rigid body
++      const auto arrival_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
++          frame_arrival.time_since_epoch()).count();
++      std::ostringstream json;
++      json << R"({"sequence":)" << timing_sequence << R"(,"stamp_ns":)" << time.nanoseconds()
++           << R"(,"arrival_ns":)" << arrival_ns << R"(,"boot_id":")" << boot_id
++           << R"(","stamp_source":")" << (use_host_time ? "ros_host" : "backend") << R"("})";
++      std_msgs::msg::String meta;
++      meta.data = json.str();
++      frame_metadata->publish(meta);
+       tfbroadcaster.sendTransform(transforms);
+     }
+   }
+--- a/motion_capture_tracking/package.xml
++++ b/motion_capture_tracking/package.xml
+@@ -11,6 +11,7 @@
+ 
+   <depend>rclcpp</depend>
+   <depend>geometry_msgs</depend>
++  <depend>std_msgs</depend>
+   <depend>tf2_ros</depend>
+   <depend>eigen</depend>
+   <depend>eigen3_cmake_module</depend>
+--- a/motion_capture_tracking/CMakeLists.txt
++++ b/motion_capture_tracking/CMakeLists.txt
+@@ -15,6 +15,7 @@
+ # find dependencies
+ find_package(ament_cmake REQUIRED)
+ find_package(geometry_msgs REQUIRED)
++find_package(std_msgs REQUIRED)
+ find_package(rclcpp REQUIRED)
+ find_package(tf2_ros REQUIRED)
+ find_package(eigen3_cmake_module REQUIRED)
+@@ -49,6 +50,7 @@
+   rclcpp
+   tf2_ros
+   geometry_msgs
++  std_msgs
+ )
+ target_include_directories(motion_capture_tracking_node PUBLIC
+   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

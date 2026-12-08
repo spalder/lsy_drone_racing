@@ -9,6 +9,7 @@ to the real drones.
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -17,7 +18,6 @@ import numpy as np
 import rclpy
 from crazyflow.control import load_params as load_control_params
 from crazyflow.dynamics import load_params as load_dynamics_params
-from drone_estimators.ros import ROSConnector
 from gymnasium import Env
 from scipy.spatial.transform import Rotation as R
 
@@ -29,6 +29,8 @@ if TYPE_CHECKING:
     from crazyflow.dynamics import Dynamics
     from ml_collections import ConfigDict
     from numpy.typing import NDArray
+
+    from lsy_drone_racing.hardware_timing.capture import TraceRecorder
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +82,8 @@ class RealRaceCoreEnv:
         dynamics: Dynamics,
         sensor_range: float = 0.5,
         control_mode: Literal["state", "attitude"] = "state",
+        recorder: TraceRecorder | None = None,
+        bench: bool = False,
     ):
         """Create a deployable version of the drone racing environment.
 
@@ -93,6 +97,8 @@ class RealRaceCoreEnv:
             sensor_range: Sensor range. Determines at which distance the exact position of the
                 gates and obstacles is reveiled.
             control_mode: Control mode of the drone.
+            recorder: Active lab trace for externally managed arming and landing.
+            bench: Subscribe to just the vehicle rigid body for a bench run.
         """
         assert rclpy.ok(), "ROS2 is not running. Please start ROS2 before creating a deploy env."
         # Static env data
@@ -125,12 +131,58 @@ class RealRaceCoreEnv:
             drone_id=drone_config["id"],
             drone_name=self.drone_name,
         )
-        self._ros_connector = ROSConnector(estimator_names=self.drone_names, timeout=10.0)
+        self.recorder = recorder
+        self.last_motion = {}
+        self.lab_managed = recorder is not None
+        if recorder is None:
+            from drone_estimators.ros import ROSConnector
+
+            self._ros_connector = ROSConnector(estimator_names=self.drone_names, timeout=10.0)
+        else:
+            from lsy_drone_racing.hardware_timing.motion import TimedMotionConnector
+
+            self.drone.recorder = recorder
+            try:
+                self._ros_connector = TimedMotionConnector(
+                    self.drone_names,
+                    recorder,
+                    tf_names=([] if bench else self.track_names) + self.drone_names,
+                )
+            except BaseException:
+                self.drone.close(emergency_stop=False)
+                raise
         # Dynamic data
         self.data = EnvData.create(
             n_drones=self.n_drones, n_gates=self.n_gates, n_obstacles=self.n_obstacles
         )
         self._jit()
+
+    @property
+    def track_names(self) -> list[str]:
+        """Rigid bodies needed to validate a measured course."""
+        return [f"gate{i + 1}" for i in range(self.n_gates)] + [
+            f"obstacle{i + 1}" for i in range(self.n_obstacles)
+        ]
+
+    def _positions(self) -> NDArray:
+        if self.recorder is None:
+            return np.stack([self._ros_connector.est_pos[n] for n in self.drone_names])
+        return np.stack([self._ros_connector.snapshot(n)[0]["pos"] for n in self.drone_names])
+
+    def measured_layout(self, max_age_s: float) -> dict:
+        """Read a fresh full layout from the same connector as the flight estimates."""
+        rows = self._ros_connector.layout(self.track_names + [self.drone_name])
+        now = time.monotonic_ns()
+        for name in self.track_names + [self.drone_name]:
+            row = rows[name]
+            age = (now - row["arrival_ns"]) * 1e-9
+            if not (
+                0 <= age <= max_age_s
+                and np.isfinite(row["pos"]).all()
+                and np.isfinite(row["quat"]).all()
+            ):
+                raise ValueError(f"Stale or invalid measured rigid body {name} (age {age:g} s)")
+        return rows
 
     def _reset(self, *, seed: int | None = None, options: dict | None = None) -> tuple[dict, dict]:
         """Reset the environment and return the initial observation and info."""
@@ -138,7 +190,15 @@ class RealRaceCoreEnv:
         # Update the position of gates and obstacles with the real positions measured from Mocap. If
         # disabled, they are equal to the nominal positions defined in the track config.
         if options.get("real_track_objects", True):
-            self._update_track_poses()
+            if self.recorder is None:
+                self._update_track_poses()
+            else:
+                rows = self.measured_layout(options["max_tracking_age_s"])
+                for i in range(self.n_gates):
+                    row = rows[f"gate{i + 1}"]
+                    self.gates.pos[i], self.gates.quat[i] = row["pos"], row["quat"]
+                for i in range(self.n_obstacles):
+                    self.obstacles.pos[i] = rows[f"obstacle{i + 1}"]["pos"]
             if self.randomize_track:
                 self._randomize_nominal_track(seed)
         elif self.randomize_track:
@@ -159,14 +219,15 @@ class RealRaceCoreEnv:
         if options.get("check_drone_start_pos", True):
             check_drone_start_pos(
                 nominal_pos=self.drones.pos[self.rank],
-                real_pos=self._ros_connector.est_pos[self.drone_name],
+                real_pos=self._positions()[self.rank],
                 rng_config=self.randomizations,
                 drone_name=self.drone_name,
             )
-        self.data.reset(np.stack([self._ros_connector.est_pos[n] for n in self.drone_names]))
+        self.data.reset(self._positions())
 
-        self.drone.connect(timeout=10.0)
-        self.drone.reset(arm=True)
+        if not self.lab_managed:
+            self.drone.connect(timeout=10.0)
+            self.drone.reset(arm=True)
 
         return self.obs(), self.info()
 
@@ -181,18 +242,16 @@ class RealRaceCoreEnv:
                 action[:3], action[3:6], action[6:9], action[9:13], action[13:16]
             )
 
-        drone_pos = np.stack([self._ros_connector.est_pos[drone] for drone in self.drone_names])
-        assert drone_pos.dtype == np.float32, "Drone position must be of type float32"
-        drone_quat = np.stack([self._ros_connector.est_quat[drone] for drone in self.drone_names])
-        assert drone_quat.dtype == np.float32, "Drone quaternion must be of type float32"
+        drone_pos = self._positions()
         # Check if the drone is in the sensor range of the gates and obstacles
         dpos = drone_pos[:, None, :2] - self.gates.pos[None, :, :2]
         self.data.gates_visited |= np.linalg.norm(dpos, axis=-1) < self.sensor_range
         dpos = drone_pos[:, None, :2] - self.obstacles.pos[None, :, :2]
         self.data.obstacles_visited |= np.linalg.norm(dpos, axis=-1) < self.sensor_range
 
-        gate_ids = self.gate_sequence[self.data.n_gates_passed]
-        gate_reverse = self.gate_sequence_direction[self.data.n_gates_passed] < 0
+        next_gate = np.minimum(self.data.n_gates_passed, len(self.gate_sequence) - 1)
+        gate_ids = self.gate_sequence[next_gate]
+        gate_reverse = self.gate_sequence_direction[next_gate] < 0
         gate_pos = self.gates.pos[gate_ids]
         gate_quat = self.gates.quat[gate_ids]
 
@@ -200,7 +259,9 @@ class RealRaceCoreEnv:
             passed = gate_passed(
                 drone_pos, self.data.last_drone_pos, gate_pos, gate_quat, gate_reverse, (0.45, 0.45)
             )
-        self.data.n_gates_passed = self.data.n_gates_passed + np.asarray(passed)
+        self.data.n_gates_passed = np.minimum(
+            len(self.gate_sequence), self.data.n_gates_passed + np.asarray(passed)
+        )
         self.data.last_drone_pos[...] = drone_pos
         self.data.taken_off |= drone_pos[self.rank, 2] > 0.1
         return self.obs(), self.reward(), self.terminated(), self.truncated(), self.info()
@@ -217,12 +278,22 @@ class RealRaceCoreEnv:
         obstacles_pos = np.where(mask, self.obstacles.pos, self.obstacles.nominal_pos).astype(
             np.float32
         )
-        drone_pos = np.stack([self._ros_connector.est_pos[drone] for drone in self.drone_names])
-        drone_quat = np.stack([self._ros_connector.est_quat[drone] for drone in self.drone_names])
-        drone_vel = np.stack([self._ros_connector.est_vel[drone] for drone in self.drone_names])
-        drone_ang_vel = np.stack(
-            [self._ros_connector.est_ang_vel[drone] for drone in self.drone_names]
-        )
+        if self.recorder is None:
+            drone_pos = np.stack([self._ros_connector.est_pos[drone] for drone in self.drone_names])
+            drone_quat = np.stack(
+                [self._ros_connector.est_quat[drone] for drone in self.drone_names]
+            )
+            drone_vel = np.stack([self._ros_connector.est_vel[drone] for drone in self.drone_names])
+            drone_ang_vel = np.stack(
+                [self._ros_connector.est_ang_vel[drone] for drone in self.drone_names]
+            )
+        else:
+            snapshots = [self._ros_connector.snapshot(n) for n in self.drone_names]
+            self.last_motion = snapshots[self.rank][1]
+            drone_pos, drone_quat, drone_vel, drone_ang_vel = (
+                np.stack([motion[key] for motion, _ in snapshots])
+                for key in ("pos", "quat", "vel", "ang_vel")
+            )
         gate_sequence_shape = (self.n_drones, self.gate_sequence.shape[0])
         gate_sequence = np.broadcast_to(self.gate_sequence, gate_sequence_shape)
         gate_sequence_direction = np.broadcast_to(self.gate_sequence_direction, gate_sequence_shape)
@@ -276,6 +347,8 @@ class RealRaceCoreEnv:
 
     def _update_track_poses(self):
         """Update the track poses from the motion capture system."""
+        from drone_estimators.ros import ROSConnector
+
         tf_names = [f"gate{i}" for i in range(1, self.n_gates + 1)]
         tf_names += [f"obstacle{i}" for i in range(1, self.n_obstacles + 1)]
         ros_connector: ROSConnector | None = None
@@ -314,8 +387,7 @@ class RealRaceCoreEnv:
         self.obstacles.nominal_pos[...] = self.obstacles.pos - rng.uniform(
             kwargs.minval, kwargs.maxval, self.obstacles.pos.shape
         )
-        for i, name in enumerate(self.drone_names):
-            self.drones.pos[i, ...] = self._ros_connector.est_pos[name]
+        self.drones.pos[...] = self._positions()
         logger.info(
             f"Synthesized nominal track (seed: {seed})\n"
             f"Gate positions:\n{self.gates.nominal_pos}\n"
@@ -345,7 +417,7 @@ class RealRaceCoreEnv:
         case of errors, and close the connections to the ROSConnector.
         """
         try:
-            if self.data.taken_off:
+            if self.data.taken_off and not self.lab_managed:
                 obs = self.obs()
                 self.drone.return_to_start(
                     self.drones.pos[self.rank],
@@ -394,6 +466,8 @@ class RealDroneRaceEnv(RealRaceCoreEnv, Env):
         dynamics: Dynamics,
         sensor_range: float = 0.5,
         control_mode: Literal["state", "attitude"] = "state",
+        recorder: TraceRecorder | None = None,
+        bench: bool = False,
     ):
         """Initialize the multi-drone environment.
 
@@ -420,10 +494,14 @@ class RealDroneRaceEnv(RealRaceCoreEnv, Env):
             sensor_range: Sensor range. Determines at which distance the exact position of the
                 gates and obstacles is reveiled.
             control_mode: Control mode of the drone.
+            recorder: Active lab trace for externally managed arming and landing.
+            bench: Subscribe to just the vehicle rigid body for a bench run.
         """
         super().__init__(
             drones=drones,
             rank=0,
+            recorder=recorder,
+            bench=bench,
             freq=freq,
             track=track,
             randomizations=randomizations,

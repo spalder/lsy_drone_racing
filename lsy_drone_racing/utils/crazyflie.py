@@ -10,12 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
-from cflib2 import Crazyflie as CflibCrazyflie
-from cflib2 import LinkContext
-from cflib2.error import CrazyflieError
-from cflib2.toc_cache import FileTocCache
 from crazyflow.control.transform import force2pwm
-from drone_estimators.ros import ROSConnector
 from scipy.spatial.transform import Rotation as R
 
 if TYPE_CHECKING:
@@ -23,6 +18,7 @@ if TYPE_CHECKING:
     from concurrent.futures import Future
     from multiprocessing.synchronize import Event
 
+    from cflib2 import Crazyflie as CflibCrazyflie
     from numpy.typing import NDArray
 
 logger = logging.getLogger(__name__)
@@ -57,6 +53,13 @@ class Crazyflie:
             update_freq: Frequency (Hz) of external mocap pose updates sent to the drone estimator
                 by the background updater thread. Defaults to 30.
         """
+        from cflib2 import LinkContext
+        from cflib2.toc_cache import FileTocCache
+        from drone_estimators.ros import ROSConnector
+
+        self.recorder = None
+        self.decision_id = None
+        self._telemetry = None
         self.uri = uri
         self.drone_name = drone_name
         self.power_cycle_on_connect = power_cycle_on_connect
@@ -116,8 +119,38 @@ class Crazyflie:
         self._run(self._apply_settings)
         self._run(self._reset_estimator)
         if arm:
-            self._run(self._arm)
-            self._run(self._unlock_thrust)
+            self.arm()
+
+    def arm(self) -> None:
+        """Arm and unlock after a successful recorded preflight."""
+        self._run(self._arm)
+        self._record("arm_procedure_return")
+        self._run(self._unlock_thrust)
+        self._record("thrust_unlock_return", wire=[0.0, 0.0, 0.0, 0])
+
+    def start_telemetry(self, profile: str) -> None:
+        """Start all supported blocks on this connection before arming."""
+        from lsy_drone_racing.hardware_timing.onboard import OnboardCollector
+
+        if profile not in ("timing", "racing", "minimal"):
+            raise ValueError(f"Unknown telemetry profile {profile}")
+        if getattr(self, "_telemetry", None) is not None or not self.is_connected:
+            raise RuntimeError("Telemetry requires one open, unused connection")
+        self._telemetry = OnboardCollector(self.cf, self.recorder, profile)
+        self._run(self._telemetry.start)
+
+    def stop_telemetry(self) -> None:
+        """Stop the onboard streams before disconnecting the radio."""
+        collector = getattr(self, "_telemetry", None)
+        if collector is not None:
+            try:
+                self._run(collector.stop)
+            finally:
+                self._telemetry = None
+
+    def _record(self, event: str, **fields: object) -> None:
+        if getattr(self, "recorder", None) is not None:
+            self.recorder.record("radio", event, **fields)
 
     def send_external_pose(self) -> None:
         """Send an external mocap pose to the Crazyflie estimator."""
@@ -135,9 +168,24 @@ class Crazyflie:
         pwm = force2pwm(thrust, total_thrust_max, drone_parameters["pwm_max"])
         pwm = np.clip(pwm, drone_parameters["pwm_min"], drone_parameters["pwm_max"])
         command = (*np.rad2deg(attitude), int(pwm))
-        self._run(self._send_attitude_setpoint, *command)
+        trace = getattr(self, "recorder", None)
+        issue = getattr(self, "decision_id", None)
+        if trace is not None:
+            self._record(
+                "send_entry",
+                decision_id=issue,
+                command_id=issue,
+                action_si=[*attitude, thrust],
+                wire=command,
+            )
+        try:
+            self._run(self._send_attitude_setpoint, *command)
+        except Exception as exc:
+            self._record("send_error", decision_id=issue, command_id=issue, error=repr(exc))
+            raise
         if publish_to_ros:
             self._ros_connector.publish_cmd(command)
+            self._record("command_copy", decision_id=issue, command_id=issue)
 
     def send_action_state(
         self,
@@ -217,18 +265,23 @@ class Crazyflie:
         if self._loop.is_closed():
             return
         try:
-            if emergency_stop and self.is_connected:
-                self._run(self._emergency_stop)
-                self._run(asyncio.sleep, 0.1)
-            if self._estimator_stop_event is not None:
-                self._estimator_stop_event.set()
-            if self._estimator_future is not None:
+            try:
+                if emergency_stop and self.is_connected:
+                    self._run(self._emergency_stop)
+                    self._run(asyncio.sleep, 0.1)
+            finally:
+                if self._estimator_stop_event is not None:
+                    self._estimator_stop_event.set()
+                if self._estimator_future is not None:
+                    try:
+                        self._estimator_future.result(timeout=max(1.0, 2 / self.update_freq))
+                    except Exception as exc:
+                        logger.warning(f"Stopping estimator updater failed: {exc}")
                 try:
-                    self._estimator_future.result(timeout=max(1.0, 2 / self.update_freq))
-                except Exception as exc:
-                    logger.warning(f"Stopping estimator updater failed: {exc}")
-            if self._cf is not None:
-                self._run(self._disconnect)
+                    self.stop_telemetry()
+                finally:
+                    if self._cf is not None:
+                        self._run(self._disconnect)
         finally:
             self._estimator_future = None
             self._estimator_stop_event = None
@@ -277,6 +330,8 @@ class Crazyflie:
     async def _connect(self, timeout: float) -> None:
         if self.is_connected:
             return
+        from cflib2 import Crazyflie as CflibCrazyflie
+        from cflib2.error import CrazyflieError
 
         async def _power_cycle(uri: str) -> None:
             try:
@@ -312,7 +367,11 @@ class Crazyflie:
             return
         try:
             await self._cf.disconnect()
-        except CrazyflieError as exc:
+        except Exception as exc:
+            from cflib2.error import CrazyflieError
+
+            if not isinstance(exc, CrazyflieError):
+                raise
             logger.error(f"Disconnecting {self.uri} failed: {exc}")
         finally:
             self._cf = None
@@ -353,7 +412,13 @@ class Crazyflie:
     async def _send_external_pose(self) -> None:
         pos = self._ros_connector.tf_pos[self.drone_name]
         quat = self._ros_connector.tf_quat[self.drone_name]
-        await self.cf.localization().external_pose().send_external_pose(pos=pos, quat=quat)
+        self._record("external_pose_start", pos=pos, quat=quat)
+        try:
+            await self.cf.localization().external_pose().send_external_pose(pos=pos, quat=quat)
+        except Exception as exc:
+            self._record("external_pose_error", error=repr(exc))
+            raise
+        self._record("external_pose_return")
 
     async def _update_estimators(self, stop_event: Event) -> None:
         """Continuously send the mocap pose to the Crazyflie estimator until stopped."""
@@ -374,7 +439,10 @@ class Crazyflie:
         self, roll: float, pitch: float, yaw_rate: float, thrust: int
     ) -> None:
         await self._change_commander_level("low")
+        issue = getattr(self, "decision_id", None)
+        self._record("send_start", decision_id=issue, command_id=issue)
         await self.cf.commander().send_setpoint_rpyt(roll, pitch, yaw_rate, thrust)
+        self._record("send_return", decision_id=issue, command_id=issue)
 
     async def _send_full_state_setpoint(
         self,

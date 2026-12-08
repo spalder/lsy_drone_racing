@@ -10,21 +10,19 @@ Note that the trajectory uses pre-defined waypoints instead of dynamically gener
 
 from __future__ import annotations  # Python 3.10 type hints
 
-import math
 from typing import TYPE_CHECKING
 
 import numpy as np
-from crazyflow.dynamics import load_params as load_dynamics_params
 from scipy.interpolate import CubicSpline
-from scipy.spatial.transform import Rotation as R
 
 from lsy_drone_racing.control import Controller
+from lsy_drone_racing.control.attitude_tracking import AttitudeTracking
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
 
 
-class AttitudeController(Controller):
+class AttitudeController(AttitudeTracking, Controller):
     """Example of a controller using the collective thrust and attitude interface."""
 
     def __init__(self, obs: dict[str, NDArray[np.floating]], info: dict, config: dict):
@@ -37,18 +35,7 @@ class AttitudeController(Controller):
             config: The configuration of the environment.
         """
         super().__init__(obs, info, config)
-        self._freq = config.env.freq
-
-        # For more info on the models, check out https://github.com/learnsyslab/crazyflow
-        drone_params = load_dynamics_params(config.sim.dynamics, config.sim.drone)
-        self.drone_mass = drone_params["mass"]
-
-        self.kp = np.array([0.4, 0.4, 1.25])
-        self.ki = np.array([0.05, 0.05, 0.05])
-        self.kd = np.array([0.2, 0.2, 0.4])
-        self.ki_range = np.array([2.0, 2.0, 0.4])
-        self.i_error = np.zeros(3)
-        self.g = 9.81
+        self.init_tracking(config)
 
         # Same waypoints as in the state controller. Determined by trial and error.
         start_pos = obs["pos"]
@@ -98,40 +85,7 @@ class AttitudeController(Controller):
         des_vel = self._des_vel_spline(t)
         des_yaw = 0.0
 
-        # Calculate the deviations from the desired trajectory
-        pos_error = des_pos - obs["pos"]
-        vel_error = des_vel - obs["vel"]
-
-        # Update integral error
-        self.i_error += pos_error * (1 / self._freq)
-        self.i_error = np.clip(self.i_error, -self.ki_range, self.ki_range)
-
-        # Compute target thrust
-        target_thrust = np.zeros(3)
-        target_thrust += self.kp * pos_error
-        target_thrust += self.ki * self.i_error
-        target_thrust += self.kd * vel_error
-        target_thrust[2] += self.drone_mass * self.g
-
-        # Update z_axis to the current orientation of the drone
-        z_axis = R.from_quat(obs["quat"]).as_matrix()[:, 2]
-
-        # update current thrust
-        thrust_desired = target_thrust.dot(z_axis)
-
-        # update z_axis_desired
-        z_axis_desired = target_thrust / np.linalg.norm(target_thrust)
-        x_c_des = np.array([math.cos(des_yaw), math.sin(des_yaw), 0.0])
-        y_axis_desired = np.cross(z_axis_desired, x_c_des)
-        y_axis_desired /= np.linalg.norm(y_axis_desired)
-        x_axis_desired = np.cross(y_axis_desired, z_axis_desired)
-
-        R_desired = np.vstack([x_axis_desired, y_axis_desired, z_axis_desired]).T
-        euler_desired = R.from_matrix(R_desired).as_euler("xyz", degrees=False)
-
-        action = np.concatenate([euler_desired, [thrust_desired]], dtype=np.float32)
-
-        return action
+        return self.track(obs, des_pos, des_vel, des_yaw)
 
     def step_callback(
         self,

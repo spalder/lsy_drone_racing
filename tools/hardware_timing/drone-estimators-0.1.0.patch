@@ -1,0 +1,167 @@
+--- a/drone_estimators/ros/node.py
++++ b/drone_estimators/ros/node.py
+@@ -8,6 +8,7 @@
+ from __future__ import annotations
+ 
+ import argparse
++import json
+ import logging
+ import multiprocessing as mp
+ import os
+@@ -43,7 +44,7 @@
+ from munch import Munch, munchify
+ from rclpy.qos import QoSHistoryPolicy, QoSProfile, QoSReliabilityPolicy
+ from scipy.spatial.transform import Rotation as R
+-from std_msgs.msg import Float64MultiArray
++from std_msgs.msg import Float64MultiArray, String
+ from std_srvs.srv import Trigger
+ from tf2_msgs.msg import TFMessage
+ from visualization_msgs.msg import MarkerArray
+@@ -122,13 +123,13 @@
+         # since the array was last cleared. This allows us to throw warnings in case the estimator
+         # loop cannot keep up. The second field is the timestamp in s, the third is the position
+         # (3d) and the fourth is the quaternion (4d)
+-        self._tf_msg_buffer = ctx.Array("d", [0.0] * (1 + 1 + 3 + 4) * n_drones)
++        self._tf_msg_buffer = ctx.Array("d", [0.0] * (1 + 1 + 3 + 4 + 3) * n_drones)
+         # Allocate the command subscriber buffer
+         cmd_dim = 4
+         self._cmd_msg_buffer = ctx.Array("d", [0.0] * (1 + 1 + cmd_dim) * n_drones)
+         # Estimated state publisher buffers
+-        self._pose_buffer = ctx.Array("d", [0.0] * 7 * n_drones)
+-        self._twist_buffer = ctx.Array("d", [0.0] * 6 * n_drones)
++        self._pose_buffer = ctx.Array("d", [0.0] * (7 + 7) * n_drones)
++        self._twist_buffer = ctx.Array("d", [0.0] * (6 + 7) * n_drones)
+         self._rotor_vel_buffer = ctx.Array("d", [0.0] * 4 * n_drones)  # Rotor velocities, optional
+         self._wrench_buffer = ctx.Array("d", [0.0] * 6 * n_drones)  # External wrench, optional
+ 
+@@ -225,12 +226,15 @@
+             with self._tf_msg_buffer.get_lock():
+                 data = tf_msg_buffer.copy()
+                 tf_msg_buffer[:, 0] = 0
+-            n_tf_msg, tf_timestamp, pos, quat = data[:, 0], data[:, 1], data[:, 2:5], data[:, 5:]
++            n_tf_msg, tf_timestamp, pos, quat = data[:, 0], data[:, 1], data[:, 2:5], data[:, 5:9]
+ 
+             if np.all(n_tf_msg >= 1):
+                 self.time_stamp_last_prediction = tf_timestamp
+                 self.time_stamp_last_correction = tf_timestamp
+                 self.estimator.set_state(pos, quat)
++                self.timing_correction = np.zeros((len(self.drone_names), 5))
++                self.timing_correction[:, :3] = data[:, 9:12]
++                self.timing_generation = 0
+                 self.logger.info("Initialized pos and quat.")
+                 break
+ 
+@@ -275,8 +279,9 @@
+                     data[:, 0],
+                     data[:, 1],
+                     data[:, 2:5],
+-                    data[:, 5:],
++                    data[:, 5:9],
+                 )
++                tf_provenance = data[:, 9:12].copy()
+                 with self._cmd_msg_buffer.get_lock():
+                     data = cmd_msg_buffer.copy()
+                     cmd_msg_buffer[:, 0] = 0
+@@ -318,7 +323,10 @@
+                     )
+ 
+                     self.estimator.predict(dt)
++                    correction_start = time.monotonic_ns()
+                     self.estimator.correct(pos, quat, mask=has_tf)
++                    self.timing_correction[has_tf, :3] = tf_provenance[has_tf]
++                    self.timing_correction[has_tf, 3:] = [correction_start, time.monotonic_ns()]
+ 
+                     # estimator_data = self.estimator.step(pos, quat, dt)
+ 
+@@ -327,13 +335,19 @@
+                 self.time_stamp_last_prediction = np.full(n_drones, time_stamp_now)
+                 estimator_data = self.estimator.predict(dt)
+ 
++                self.timing_generation += 1
++                timing = np.column_stack((self.timing_correction,
++                                          np.full(n_drones, self.timing_generation),
++                                          np.full(n_drones, time_stamp_now)))
+                 # Giving new estimate to publisher
+                 with self._pose_buffer.get_lock():
+                     pose_buffer[:, :3] = estimator_data.pos
+-                    pose_buffer[:, 3:] = estimator_data.quat
++                    pose_buffer[:, 3:7] = estimator_data.quat
++                    pose_buffer[:, 7:] = timing
+                 with self._twist_buffer.get_lock():
+                     twist_buffer[:, :3] = estimator_data.vel
+-                    twist_buffer[:, 3:] = estimator_data.ang_vel
++                    twist_buffer[:, 3:6] = estimator_data.ang_vel
++                    twist_buffer[:, 6:] = timing
+                 if estimator_data.rotor_vel is not None:
+                     with self._rotor_vel_buffer.get_lock():
+                         rotor_vel_buffer[:] = estimator_data.rotor_vel
+@@ -418,10 +432,12 @@
+                 # using the os time.
+                 # TODO: Subtract a constant time to account for [Vicon -> ros2 pub -> ros2 sub] delay.
+                 time_stamp = time.time()
++                tf_arrival_ns = time.monotonic_ns()
+                 last_rot[i] = R.from_quat(quat)
+                 with _tf_msg_buffer.get_lock():
+                     tf_msg_buffer[i, 0] += 1
+                     tf_msg_buffer[i, 1] = time_stamp
++                    tf_msg_buffer[i, 9:] = (tf.header.stamp.sec, tf.header.stamp.nanosec, tf_arrival_ns)
+                     tf_msg_buffer[i, 2:5] = pos
+                     tf_msg_buffer[i, 5:9] = (calibration_rot[i].inv() * last_rot[i]).as_quat()
+             # Warn once for all drones, since the throttling is shared by all drones
+@@ -511,6 +527,7 @@
+             history=QoSHistoryPolicy.KEEP_LAST,
+             depth=1,
+         )
++        pubs_provenance = []
+         pubs_pose, pubs_twist, pubs_rotor_vel, pubs_wrench, pubs_markers = [], [], [], [], []
+         for drone_name in drone_names:
+             # pos, quat
+@@ -535,6 +552,8 @@
+             pub_markers = node.create_publisher(
+                 MarkerArray, f"/drones/{drone_name}/estimate/marker_array", qos_profile=qos_profile
+             )
++            pubs_provenance.append(node.create_publisher(
++                String, f"/drones/{drone_name}/estimate/provenance", 100))
+             pubs_pose.append(pub_pose)
+             pubs_twist.append(pub_twist)
+             pubs_rotor_vel.append(pub_rotor_vel)
+@@ -551,21 +570,35 @@
+             update.clear()
+ 
+             n_drones = len(drone_names)
+-            poses = np.asarray(pose_buffer, dtype=np.float64, copy=True).reshape(n_drones, -1)
+-            twists = np.asarray(twist_buffer, dtype=np.float64, copy=True).reshape(n_drones, -1)
++            with pose_buffer.get_lock():
++                poses = _view(pose_buffer, n_drones).copy()
++            with twist_buffer.get_lock():
++                twists = _view(twist_buffer, n_drones).copy()
+             rotor_vel_all = np.asarray(rotor_vel_buffer, dtype=np.float64, copy=True).reshape(
+                 n_drones, -1
+             )
+             wrenches = np.asarray(wrench_buffer, dtype=np.float64, copy=True).reshape(n_drones, -1)
+ 
+             for i, drone_name in enumerate(drone_names):
+-                pose = poses[i]
++                pose = poses[i, :7]
+                 pose_stamped = create_pose(time_stamp, drone_name, pose[:3], pose[3:])
+                 pubs_pose[i].publish(pose_stamped)
+ 
+-                twist = twists[i]
++                twist = twists[i, :6]
+                 twist_stamped = create_twist(time_stamp, drone_name, twist[:3], twist[3:])
+                 pubs_twist[i].publish(twist_stamped)
++                for kind, stamped, timing in (("pose", pose_stamped, poses[i, 7:]),
++                                              ("twist", twist_stamped, twists[i, 6:])):
++                    stamp = stamped.header.stamp
++                    pubs_provenance[i].publish(String(data=json.dumps({
++                        "kind": kind, "stamp_ns": stamp.sec * 10**9 + stamp.nanosec,
++                        "estimate_id": int(timing[5]),
++                        "correction_stamp_ns": int(timing[0]) * 10**9 + int(timing[1]),
++                        "estimator_tf_arrival_ns": int(timing[2]),
++                        "correction_call_start_ns": int(timing[3]) or None,
++                        "correction_call_end_ns": int(timing[4]) or None,
++                        "prediction_wall_s": float(timing[6]),
++                    })))
+ 
+                 rotor_vel = rotor_vel_all[i]
+                 # This type doesn't have a stamp!

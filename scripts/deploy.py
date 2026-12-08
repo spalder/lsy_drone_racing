@@ -18,6 +18,7 @@ import gymnasium
 import rclpy
 
 from lsy_drone_racing.envs.race_core import RaceCoreEnv
+from lsy_drone_racing.hardware_timing.loop import decision_loop
 from lsy_drone_racing.utils import load_config, load_controller
 from lsy_drone_racing.utils.deploy_viewer import DeployViewer
 
@@ -27,20 +28,69 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def main(config: str = "level2.toml", controller: str | None = None, render: bool = False):
+def main(
+    config: str = "level2.toml",
+    controller: str | None = None,
+    render: bool = False,
+    record: bool = False,
+    telemetry: str = "timing",
+    pack: str | None = None,
+    race_tape: str | None = None,
+) -> Path | None:
     """Deployment script to run the controller on the real drone.
 
     Args:
         config: Path to the competition configuration. Assumes the file is in `config/`.
         controller: The name of the controller file in `lsy_drone_racing/control/` or None. If None,
          the controller specified in the config file is used.
+        record: Run the recorded lab launcher using the selected configuration.
+        telemetry: Onboard logging profile for recorded runs.
+        pack: Recorded battery identifier.
+        race_tape: Planned decision-rate course tape for race admission.
         render: Show a live MuJoCo window that mirrors the real race from mocap data.
     """
-    rclpy.init()
+    config_name = config
     config = load_config(Path(__file__).parents[1] / "config" / config)
     if controller is not None:
         config.controller.file = controller
 
+    if (
+        record
+        or "lab" in config
+        or config.controller.file
+        in {
+            "hover_hold.py",
+            "vertical_step_response.py",
+            "straight_line_shuttle.py",
+            "figure_eight_tracking.py",
+        }
+    ):
+        if "lab" not in config:
+            raise ValueError(
+                "Select the measured lab configuration with --config=hardware_timing.toml"
+            )
+        if render:
+            raise ValueError("Use the recorded launcher without the deployment viewer")
+        if __package__:
+            from scripts.hardware_timing import main as launch
+        else:
+            from hardware_timing import main as launch
+        args = [
+            "flight",
+            "--config",
+            config_name,
+            "--controller",
+            config.controller.file,
+            "--telemetry",
+            telemetry,
+        ]
+        if pack:
+            args.extend(["--pack", pack])
+        if race_tape:
+            args.extend(["--race-tape", race_tape])
+        return launch(args)
+
+    rclpy.init()
     env: RealDroneRaceEnv = gymnasium.make(
         "RealDroneRacing-v0",
         drones=config.deploy.drones,
@@ -72,7 +122,6 @@ def main(config: str = "level2.toml", controller: str | None = None, render: boo
             viewer.warm_up()
 
         obs, info = env.reset(seed=config.env.seed, options=config.deploy)
-        next_obs = obs  # Set next_obs to avoid errors when the loop never enters
 
         if render:
             viewer.set_track(
@@ -87,24 +136,9 @@ def main(config: str = "level2.toml", controller: str | None = None, render: boo
         controller_cls = load_controller(controller_path)
         controller = controller_cls(obs, info, config)
         start_time = time.perf_counter()
-        while rclpy.ok():
-            t_loop = time.perf_counter()
-            obs, info = env.unwrapped.obs(), env.unwrapped.info()
-            obs = {k: v[0] for k, v in obs.items()}
-            action = controller.compute_control(obs, info)
-            next_obs, reward, terminated, truncated, info = env.step(action)
-            if render:
-                viewer.update(next_obs["pos"], next_obs["quat"])
-            controller_finished = controller.step_callback(
-                action, next_obs, reward, terminated, truncated, info
-            )
-            if terminated or truncated or controller_finished:
-                break
-            if (dt := (time.perf_counter() - t_loop)) < (1 / config.env.freq):
-                time.sleep(1 / config.env.freq - dt)
-            else:
-                exc = dt - 1 / config.env.freq
-                logger.warning(f"Controller execution time exceeded loop frequency by {exc:.3f}s.")
+        _, next_obs = decision_loop(env, controller, config.env.freq, rclpy.ok, viewer=viewer)
+        if next_obs is None:
+            next_obs = obs
         ep_time = time.perf_counter() - start_time
         finished_track = next_obs["n_gates_passed"] == next_obs["gate_sequence"].shape[0]
         logger.info(f"Track time: {ep_time:.3f}s" if finished_track else "Task not completed")
