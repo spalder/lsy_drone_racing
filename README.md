@@ -37,6 +37,8 @@ Whether you’re new to drones or an experienced developer, this project provide
 
 To get started, visit our [official documentation](https://learnsyslab.github.io/lsy_drone_racing/getting_started/general/).
 
+For the Crazyflie lab test commands and rehearsal results, see the [testing README](tests/README.md).
+
 ---
 
 ## Dependencies
