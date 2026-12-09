@@ -112,6 +112,11 @@ class Args:
     heading_frame: bool = False  # Inputs in the drone's heading frame (x along the nose, z up)
     heading_coef: float = 0.0  # Reward for pointing the nose at the target gate (per step)
     air_start_yaw: bool = False  # Mid-air starts face a random direction
+    # Targeted mid-air starts (fractions of the mid-air starts): just behind the gate just passed,
+    # and with the target leg's pole in the way; both moving at U(targeted_start_speed) m/s
+    pass_start_frac: float = 0.0
+    pole_start_frac: float = 0.0
+    targeted_start_speed: tuple[float, float] = (1.0, 3.0)
 
     # Reward. progress_coef = 5 restores the paper's ratio of progress to the other terms for
     # this slower drone (progress per step ~0.02 here vs ~0.2 in the paper).
@@ -241,6 +246,9 @@ def make_env(args: Args) -> JaxToTorch:
         heading_frame=args.heading_frame,
         heading_coef=args.heading_coef,
         air_start_yaw=args.air_start_yaw,
+        pass_start_frac=args.pass_start_frac,
+        pole_start_frac=args.pole_start_frac,
+        targeted_start_speed=tuple(args.targeted_start_speed),
     )
     return JaxToTorch(env, torch.device(args.device))
 

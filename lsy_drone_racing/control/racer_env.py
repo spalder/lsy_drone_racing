@@ -410,6 +410,9 @@ class RacerEnv(VecDroneRaceEnv):
         yaw_rate: bool = False,
         heading_coef: float = 0.0,
         air_start_yaw: bool = False,
+        pass_start_frac: float = 0.0,
+        pole_start_frac: float = 0.0,
+        targeted_start_speed: tuple[float, float] = (1.0, 3.0),
         **kwargs: object,
     ):
         """Create the race env in attitude mode. Remaining arguments go to VecDroneRaceEnv."""
@@ -420,6 +423,11 @@ class RacerEnv(VecDroneRaceEnv):
         self.air_start_speed = air_start_speed
         self.ceiling = ceiling  # Mid-air starts stay 0.1 m below it
         self.air_start_yaw = air_start_yaw  # Mid-air starts get a random heading
+        # Targeted mid-air starts (fractions of the mid-air starts, besides front_start_frac):
+        # just behind a passed gate, and with a pole between the drone and its target
+        self.pass_start_frac = pass_start_frac
+        self.pole_start_frac = pole_start_frac
+        self.targeted_start_speed = tuple(targeted_start_speed)
         assert control in ("attitude", "body_rate"), f"Unknown control {control}"
         super().__init__(*args, control_mode=control, **kwargs)
         action_map = ActionMap(self.sim.drone, self.sim.dynamics, c_offset, c_scale)
@@ -553,12 +561,21 @@ class RacerEnv(VecDroneRaceEnv):
         speed = self.air_start_speed
         random_yaw = self.air_start_yaw
 
+        pass_frac, pole_frac = self.pass_start_frac, self.pole_start_frac
+        v_lo, v_hi = self.targeted_start_speed
+
         def air_start(data: EnvData, mask: Array, leg_logits: Array) -> EnvData:
             n = data.steps.shape[0]
-            keys = jax.random.split(data.sim_data.core.rng_key, 11)
-            key, k_air, k_leg, k_u, k_noise, k_front, k_fleg, k_fd, k_fnoise, k_speed, k_yaw = keys
+            keys = jax.random.split(data.sim_data.core.rng_key, 18)
+            key, k_air, k_leg, k_u, k_noise, k_kind, k_fleg, k_fd, k_fnoise, k_speed, k_yaw = keys[:11]
+            k_pleg, k_pu, k_oleg, k_ou, k_vt, k_yawn = keys[11:17]
             rows = jp.arange(n)
             shape = (n, n_candidates)
+            # Start kind per world: front, pass, pole or (the rest) route
+            kind_u = jax.random.uniform(k_kind, (n,))
+            front = kind_u < front_frac
+            passk = (kind_u >= front_frac) & (kind_u < front_frac + pass_frac)
+            polek = (kind_u >= front_frac + pass_frac) & (kind_u < front_frac + pass_frac + pole_frac)
             # Route starts: point on a leg of the world's nominal route plus noise. The route runs
             # from the world's ground start (just reset) through its nominal gates in pass order.
             start = data.sim_data.states.pos[:, 0]
@@ -575,19 +592,56 @@ class RacerEnv(VecDroneRaceEnv):
             dist = jax.random.uniform(k_fd, (*shape, 1), minval=0.3, maxval=1.0)
             fcand = data.gates_pos[rows[:, None], gid] - dist * axis
             fcand = fcand + 0.05 * jax.random.normal(k_fnoise, fcand.shape)
-            front = jax.random.uniform(k_front, (n,)) < front_frac
-            cand = jp.clip(jp.where(front[:, None, None], fcand, cand), low, high)
-            leg = jp.where(front[:, None], fleg, leg)
+            # Pass starts: 0.15-0.5 m behind the gate just passed, inside its opening's outline,
+            # moving on along its pass axis; the target is the next gate
+            pleg = jp.maximum(jax.random.categorical(k_pleg, leg_logits, shape=shape), 1)
+            pgid = seq[pleg - 1]
+            prot = quat2mat(data.gates_quat)[rows[:, None], pgid]  # (n, K, 3, 3)
+            paxis = prot[..., 0] * seq_dir[pleg - 1][..., None]
+            pu = jax.random.uniform(
+                k_pu, (*shape, 3), minval=jp.array([0.15, -0.12, -0.12]),
+                maxval=jp.array([0.5, 0.12, 0.12]),
+            )
+            pcand = (
+                data.gates_pos[rows[:, None], pgid] + pu[..., :1] * paxis
+                + pu[..., 1:2] * prot[..., 1] + pu[..., 2:] * prot[..., 2]
+            )
+            # Pole starts: 0.4-1.2 m from the pole of the target's leg (pole k is placed near the
+            # leg into gate k), on the side away from the target, so the pole is in the way
+            oleg = jax.random.categorical(k_oleg, leg_logits, shape=shape)
+            pole = data.obstacles_pos[rows[:, None], oleg % data.obstacles_pos.shape[1]]
+            to_target = data.gates_pos[rows[:, None], seq[oleg]][..., :2] - pole[..., :2]
+            to_target = to_target / jp.maximum(jp.linalg.norm(to_target, axis=-1, keepdims=True), 1e-6)
+            side = jp.stack([-to_target[..., 1], to_target[..., 0]], -1)
+            ou = jax.random.uniform(
+                k_ou, (*shape, 3), minval=jp.array([0.4, -0.15, 0.4]),
+                maxval=jp.array([1.2, 0.15, 1.3]),
+            )
+            oxy = pole[..., :2] - ou[..., :1] * to_target + ou[..., 1:2] * side
+            ocand = jp.concatenate([oxy, ou[..., 2:]], -1)
+            kind = lambda f, p_, o, r: jp.where(  # noqa: E731
+                front[:, None, None], f, jp.where(passk[:, None, None], p_,
+                                                  jp.where(polek[:, None, None], o, r))
+            )
+            cand = jp.clip(kind(fcand, pcand, ocand, cand), low, high)
+            leg = kind(fleg[..., None], pleg[..., None], oleg[..., None], leg[..., None])[..., 0]
             ok = clear(cand, data)
             pick = jp.argmax(ok, axis=1)  # First clear candidate
             leg, pos = leg[rows, pick], cand[rows, pick][:, None]
             # Worlds without any clear candidate keep their ground start
             air = mask & (jax.random.uniform(k_air, (n,)) < frac) & ok[rows, pick]
             a = air[:, None, None]
-            # Initial velocity toward the target gate, speed uniform in [0, air_start_speed]
+            # Initial velocity: route and front starts toward the target gate at U(0,
+            # air_start_speed); pass starts on along the passed gate's axis and pole starts toward
+            # the target at U(targeted_start_speed)
             to_gate = data.gates_pos[rows, seq[leg]] - pos[:, 0]
             to_gate = to_gate / jp.maximum(jp.linalg.norm(to_gate, axis=-1, keepdims=True), 1e-6)
-            v0 = speed * jax.random.uniform(k_speed, (n, 1)) * to_gate
+            v_t = jax.random.uniform(k_vt, (n, 1), minval=v_lo, maxval=v_hi)
+            v0 = jp.where(
+                passk[:, None], v_t * paxis[rows, pick],
+                jp.where(polek[:, None], v_t * to_gate,
+                         speed * jax.random.uniform(k_speed, (n, 1)) * to_gate),
+            )
             states = data.sim_data.states
             states = states.replace(
                 pos=jp.where(a, pos, states.pos),
@@ -595,8 +649,11 @@ class RacerEnv(VecDroneRaceEnv):
                 ang_vel=jp.where(a, 0.0, states.ang_vel),
                 rotor_vel=jp.where(a, hover_rotor, states.rotor_vel),
             )
-            if random_yaw:  # Level, facing a random direction
-                half = jax.random.uniform(k_yaw, (n,), minval=-jp.pi, maxval=jp.pi) / 2
+            if random_yaw:  # Level; random heading, pass and pole starts roughly along their motion
+                yaw = jax.random.uniform(k_yaw, (n,), minval=-jp.pi, maxval=jp.pi)
+                along = jp.arctan2(v0[:, 1], v0[:, 0])
+                along = along + jax.random.uniform(k_yawn, (n,), minval=-0.5, maxval=0.5)
+                half = jp.where(passk | polek, along, yaw) / 2
                 zero = jp.zeros_like(half)
                 quat = jp.stack([zero, zero, jp.sin(half), jp.cos(half)], -1)[:, None]
                 states = states.replace(quat=jp.where(a, quat, states.quat))

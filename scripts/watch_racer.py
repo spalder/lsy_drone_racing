@@ -127,6 +127,9 @@ def watch(
         yaw_rate=args.get("yaw_rate", False),
         heading_frame=args.get("heading_frame", False),
         air_start_yaw=args.get("air_start_yaw", False),
+        pass_start_frac=args.get("pass_start_frac", 0.0),
+        pole_start_frac=args.get("pole_start_frac", 0.0),
+        targeted_start_speed=tuple(args.get("targeted_start_speed", (1.0, 3.0))),
     )
     dt = 1.0 / (args.get("freq", 0) or cfg.env.freq)
     n_pass = env.data.gate_sequence.shape[0]
