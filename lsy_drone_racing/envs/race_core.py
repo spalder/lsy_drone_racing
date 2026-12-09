@@ -223,14 +223,19 @@ class EnvSettings:
         )
 
 
+# Body-rate command limits [rad/s] (body_rate control mode)
+BODY_RATE_LIMIT = 10.0
+
+
 def build_action_space(
-    control_mode: Literal["state", "attitude"], drone: Drone, dynamics: Dynamics
+    control_mode: Literal["state", "attitude", "body_rate"], drone: Drone, dynamics: Dynamics
 ) -> spaces.Box:
     """Create the action space for the environment.
 
     Args:
-        control_mode: The control mode to use. Either "state" for full-state control
-            or "attitude" for attitude control.
+        control_mode: The control mode to use. "state" for full-state control, "attitude" for
+            [roll, pitch, yaw, collective thrust] (yaw over the full circle, +-pi) or "body_rate"
+            for [wx, wy, wz, collective thrust] (needs first-principles dynamics).
         drone: Drone model of the environment.
         dynamics: Dynamics model used by the simulation.
 
@@ -244,8 +249,17 @@ def build_action_space(
         total_thrust_min = params["thrust_min"] * 4
         total_thrust_max = params["thrust_max"] * 4
         return spaces.Box(
-            np.array([-np.pi / 2, -np.pi / 2, -np.pi / 2, total_thrust_min], dtype=np.float32),
-            np.array([np.pi / 2, np.pi / 2, np.pi / 2, total_thrust_max], dtype=np.float32),
+            np.array([-np.pi / 2, -np.pi / 2, -np.pi, total_thrust_min], dtype=np.float32),
+            np.array([np.pi / 2, np.pi / 2, np.pi, total_thrust_max], dtype=np.float32),
+        )
+    if control_mode == "body_rate":
+        params = load_dynamics_params(dynamics, drone)
+        total_thrust_min = params["thrust_min"] * 4
+        total_thrust_max = params["thrust_max"] * 4
+        w = BODY_RATE_LIMIT
+        return spaces.Box(
+            np.array([-w, -w, -w, total_thrust_min], dtype=np.float32),
+            np.array([w, w, w, total_thrust_max], dtype=np.float32),
         )
     raise ValueError(f"Invalid control mode: {control_mode}")
 
@@ -338,7 +352,7 @@ class RaceCoreEnv:
         sim_config: ConfigDict,
         sensor_range: float,
         track: ConfigDict,
-        control_mode: Literal["state", "attitude"] = "state",
+        control_mode: Literal["state", "attitude", "body_rate"] = "state",
         disturbances: ConfigDict | None = None,
         randomizations: ConfigDict | None = None,
         seed: int | None = None,
@@ -582,6 +596,8 @@ class RaceCoreEnv:
             ctrl_fn = F.state_control
         elif self.sim.control == "attitude":
             ctrl_fn = F.attitude_control
+        elif self.sim.control == "body_rate":
+            ctrl_fn = F.body_rate_control
         else:
             raise ValueError(f"Unsupported control mode: {self.sim.control}")
         disturbances = self.settings.disturbances

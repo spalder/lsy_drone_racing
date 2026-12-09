@@ -12,6 +12,10 @@ takeoff spot, rotors at hover speed; for policies not trained on takeoff yet).
 
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault("JAX_PLATFORMS", "cpu")  # Evaluation needs no GPU; don't reserve GPU memory
+
 from pathlib import Path
 
 import fire
@@ -26,6 +30,27 @@ from lsy_drone_racing.utils import load_config
 ROOT = Path(__file__).parents[1]
 
 
+# actor.npz key -> (type, default) of the RacerEnv options an actor was trained with
+ACTOR_OPTIONS = {
+    "nearest_poles": (int, 0),
+    "gate_frame": (bool, False),
+    "nearest_gates": (int, 0),
+    "frame_waypoint": (float, 0.0),
+    "last_action": (bool, False),
+    "exit_gate": (float, 0.0),
+    "all_gates": (bool, False),
+    "prev_gate": (bool, False),
+    "body_rates": (bool, False),
+    "frame_blend": (float, 0.0),
+    "next_rel_target": (bool, False),
+    "id_gates": (bool, False),
+    "pass_onehot": (bool, False),
+    "control": (str, "attitude"),
+    "yaw_rate": (bool, False),
+    "heading_frame": (bool, False),
+}
+
+
 class Actor:
     """Numpy forward pass of an actor.npz export (mean action)."""
 
@@ -36,22 +61,15 @@ class Actor:
         self.mean, self.std, self.clip = a["obs_mean"], a["obs_std"], float(a["obs_clip"])
         self.c_offset = float(a["c_offset"]) if "c_offset" in a else 10.19
         self.c_scale = float(a["c_scale"]) if "c_scale" in a else 8.6
-        self.nearest_poles = int(a["nearest_poles"]) if "nearest_poles" in a else 0
-        self.gate_frame = bool(a["gate_frame"]) if "gate_frame" in a else False
-        self.nearest_gates = int(a["nearest_gates"]) if "nearest_gates" in a else 0
-        self.frame_waypoint = float(a["frame_waypoint"]) if "frame_waypoint" in a else 0.0
-        self.last_action = bool(a["last_action"]) if "last_action" in a else False
-        self.exit_gate = float(a["exit_gate"]) if "exit_gate" in a else 0.0
-        self.all_gates = bool(a["all_gates"]) if "all_gates" in a else False
-        self.prev_gate = bool(a["prev_gate"]) if "prev_gate" in a else False
-        self.body_rates = bool(a["body_rates"]) if "body_rates" in a else False
-        self.frame_blend = float(a["frame_blend"]) if "frame_blend" in a else 0.0
-        self.next_rel_target = bool(a["next_rel_target"]) if "next_rel_target" in a else False
-        self.id_gates = bool(a["id_gates"]) if "id_gates" in a else False
-        self.pass_onehot = bool(a["pass_onehot"]) if "pass_onehot" in a else False
+        # RacerEnv options the actor was trained with (inputs and action mode); older exports lack
+        # the newer keys and get the old defaults
+        self.env_options = {k: (t(a[k]) if k in a else d) for k, (t, d) in ACTOR_OPTIONS.items()}
+        for k, v in self.env_options.items():
+            setattr(self, k, v)
+        self.freq = int(a["freq"]) if "freq" in a else 0  # Policy rate; 0: the config's
 
     def __call__(self, obs: np.ndarray) -> np.ndarray:
-        """Network outputs (N, 3) for observations (N, obs_dim).
+        """Network outputs (N, 3 or 4) for observations (N, obs_dim).
 
         Run 18's actor has a 51st input, the drone mass; it gets the nominal mass (0.5).
         """
@@ -102,7 +120,7 @@ def evaluate(
     cfg = load_config(ROOT / "config" / config)
     env = RacerEnv(
         num_envs=n,
-        freq=cfg.env.freq,
+        freq=actor.freq or cfg.env.freq,
         sim_config=cfg.sim,
         track=cfg.env.track,
         sensor_range=cfg.env.sensor_range,
@@ -112,19 +130,7 @@ def evaluate(
         air_start_frac=0.0,
         c_offset=actor.c_offset,
         c_scale=actor.c_scale,
-        nearest_poles=actor.nearest_poles,
-        gate_frame=actor.gate_frame,
-        nearest_gates=actor.nearest_gates,
-        frame_waypoint=actor.frame_waypoint,
-        last_action=actor.last_action,
-        exit_gate=actor.exit_gate,
-        all_gates=actor.all_gates,
-        prev_gate=actor.prev_gate,
-        body_rates=actor.body_rates,
-        frame_blend=actor.frame_blend,
-        next_rel_target=actor.next_rel_target,
-        id_gates=actor.id_gates,
-        pass_onehot=actor.pass_onehot,
+        **actor.env_options,
     )
     env.reset(seed=seed)
     if start == "hover":
@@ -134,13 +140,14 @@ def evaluate(
     # Observation of the (possibly moved) start state
     obs = np.asarray(env._observe({k: v[:, 0] for k, v in _race_obs(env).items()}))
     n_pass = int(env.data.gate_sequence.shape[0])
-    dt = 1.0 / cfg.env.freq
+    freq = actor.freq or cfg.env.freq
+    dt = 1.0 / freq
 
     done = np.zeros(n, dtype=bool)
     lap = np.full(n, np.nan)
     outcome = np.full(n, "timeout", dtype=object)
     last_gate = np.zeros(n, dtype=int)
-    for t in range(int(30 * cfg.env.freq)):  # 30 s, the env's episode limit
+    for t in range(int(30 * freq)):  # 30 s, the env's episode limit
         obs, _, term, trunc, info = env.step(jp.asarray(actor(obs), dtype=jp.float32))
         obs = np.asarray(obs)
         live = ~done

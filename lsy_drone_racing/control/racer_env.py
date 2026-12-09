@@ -57,6 +57,7 @@ from lsy_drone_racing.control.racer_core import (
     _yaw_rotation,
     build_obs,
     frame_yaw,
+    heading_yaw,
     last_action_input,
     obs_dim,
     object_groups,
@@ -168,6 +169,7 @@ def illegal_crossing(prev: EnvData, data: EnvData) -> Array:
         "exit_dist",
         "ceiling",
         "any_gate_crash",
+        "heading_coef",
     ),
 )
 def racer_reward(
@@ -190,6 +192,7 @@ def racer_reward(
     exit_dist: float = 0.0,
     ceiling: float = 0.0,
     any_gate_crash: bool = False,
+    heading_coef: float = 0.0,
 ) -> tuple[Array, dict[str, Array], Array]:
     """Reward, episode flags and the next via state for the transition prev -> data.
 
@@ -252,6 +255,13 @@ def racer_reward(
     illegal = illegal_crossing(prev, data) & rule & ~just_finished
     illegal_crash = illegal & any_gate_crash
     reward = progress_coef * progress - rate_pen + gate_bonus * passed + via_bonus * via_reached
+    if heading_coef > 0:  # Nose toward the target gate: 0 when aligned, -2 * coef when opposite
+        nose = quat2mat(data.sim_data.states.quat[:, 0])[:, :2, 0]
+        to_gate = gate[:, :2] - p[:, :2]
+        cos = jp.sum(nose * to_gate, -1) / jp.maximum(
+            jp.linalg.norm(nose, axis=-1) * jp.linalg.norm(to_gate, axis=-1), 1e-6
+        )
+        reward = reward + heading_coef * (cos - 1.0)
     reward = reward + finish_bonus * just_finished
     reward = jp.where(crashed | wrong_way | wall | above | illegal_crash, -crash_penalty, reward)
     reward = jp.where(after_finish, 0.0, reward)
@@ -395,6 +405,11 @@ class RacerEnv(VecDroneRaceEnv):
         pass_onehot: bool = False,
         ceiling: float = 0.0,
         any_gate_crash: bool = False,
+        control: str = "attitude",
+        heading_frame: bool = False,
+        yaw_rate: bool = False,
+        heading_coef: float = 0.0,
+        air_start_yaw: bool = False,
         **kwargs: object,
     ):
         """Create the race env in attitude mode. Remaining arguments go to VecDroneRaceEnv."""
@@ -404,9 +419,22 @@ class RacerEnv(VecDroneRaceEnv):
         self.front_start_frac = front_start_frac
         self.air_start_speed = air_start_speed
         self.ceiling = ceiling  # Mid-air starts stay 0.1 m below it
-        super().__init__(*args, control_mode="attitude", **kwargs)
+        self.air_start_yaw = air_start_yaw  # Mid-air starts get a random heading
+        assert control in ("attitude", "body_rate"), f"Unknown control {control}"
+        super().__init__(*args, control_mode=control, **kwargs)
         action_map = ActionMap(self.sim.drone, self.sim.dynamics, c_offset, c_scale)
         self._action_map = jax.jit(action_map.__call__)
+        # Action modes: attitude (3 outputs, yaw 0), attitude with a yaw-rate output (4 outputs,
+        # yaw setpoint kept per world) or body rates (4 outputs)
+        self._mode = "body_rate" if control == "body_rate" else (
+            "yaw_rate" if yaw_rate else "attitude"
+        )
+        self._attitude_yaw_rate = jax.jit(
+            partial(action_map.attitude_yaw_rate, dt=1.0 / self.settings.freq)
+        )
+        self._body_rates = jax.jit(action_map.body_rates)
+        self._heading = jax.jit(heading_yaw)
+        self._yaw_sp = jp.zeros(self.num_envs)  # Yaw setpoint (yaw_rate mode)
         self._build_obs = jax.jit(
             partial(
                 build_obs,
@@ -422,14 +450,16 @@ class RacerEnv(VecDroneRaceEnv):
                 next_rel_target=next_rel_target,
                 id_gates=id_gates,
                 pass_onehot=pass_onehot,
+                heading_frame=heading_frame,
             )
         )
         # Yaw of the frame the last observation was built in; the next action is in that frame
-        self._frame_yaw = (
-            jax.jit(partial(frame_yaw, waypoint=frame_waypoint, blend=frame_blend))
-            if gate_frame
-            else None
-        )
+        if heading_frame:
+            self._frame_yaw = self._heading
+        elif gate_frame:
+            self._frame_yaw = jax.jit(partial(frame_yaw, waypoint=frame_waypoint, blend=frame_blend))
+        else:
+            self._frame_yaw = None
         self._yaw = None
         # Previous command (last_action_input) per world, or None without the last-action input
         self._last_act = jp.zeros((self.num_envs, 3)) if last_action else None
@@ -438,7 +468,10 @@ class RacerEnv(VecDroneRaceEnv):
         n_poles = nearest_poles or len(self.track.obstacles)
         n_id = len(self.track.gates) if id_gates else 0
         n_onehot = int(self.data.gate_sequence.shape[0]) + 1 if pass_onehot else 0
-        n_obs = obs_dim(n_poles, n_gates, last_action, prev_gate, body_rates, n_id, n_onehot)
+        n_obs = obs_dim(
+            n_poles, n_gates, last_action, prev_gate, body_rates, n_id, n_onehot,
+            yaw_input=self._mode == "yaw_rate",
+        )
         # Per-object input blocks (ID gates, poles) for shared encoders in the policy
         self.obs_groups = object_groups(n_poles, n_gates, prev_gate, n_id)
         # Hover cutoff: steps without a gate pass before the episode ends (0 disables it)
@@ -479,8 +512,10 @@ class RacerEnv(VecDroneRaceEnv):
             exit_dist=float(exit_dist),
             ceiling=float(ceiling),
             any_gate_crash=any_gate_crash,
+            heading_coef=float(heading_coef),
         )
-        self.single_action_space = spaces.Box(-1.0, 1.0, shape=(3,), dtype=np.float32)
+        act_dim = 3 if self._mode == "attitude" else 4
+        self.single_action_space = spaces.Box(-1.0, 1.0, shape=(act_dim,), dtype=np.float32)
         self.action_space = batch_space(self.single_action_space, self.num_envs)
         self.single_observation_space = spaces.Box(-np.inf, np.inf, shape=(n_obs,))
         self.observation_space = batch_space(self.single_observation_space, self.num_envs)
@@ -516,11 +551,12 @@ class RacerEnv(VecDroneRaceEnv):
             return ~in_frame.any(-1) & (d_pole > 0.12).all(-1)
 
         speed = self.air_start_speed
+        random_yaw = self.air_start_yaw
 
         def air_start(data: EnvData, mask: Array, leg_logits: Array) -> EnvData:
             n = data.steps.shape[0]
-            keys = jax.random.split(data.sim_data.core.rng_key, 10)
-            key, k_air, k_leg, k_u, k_noise, k_front, k_fleg, k_fd, k_fnoise, k_speed = keys
+            keys = jax.random.split(data.sim_data.core.rng_key, 11)
+            key, k_air, k_leg, k_u, k_noise, k_front, k_fleg, k_fd, k_fnoise, k_speed, k_yaw = keys
             rows = jp.arange(n)
             shape = (n, n_candidates)
             # Route starts: point on a leg of the world's nominal route plus noise. The route runs
@@ -559,6 +595,11 @@ class RacerEnv(VecDroneRaceEnv):
                 ang_vel=jp.where(a, 0.0, states.ang_vel),
                 rotor_vel=jp.where(a, hover_rotor, states.rotor_vel),
             )
+            if random_yaw:  # Level, facing a random direction
+                half = jax.random.uniform(k_yaw, (n,), minval=-jp.pi, maxval=jp.pi) / 2
+                zero = jp.zeros_like(half)
+                quat = jp.stack([zero, zero, jp.sin(half), jp.cos(half)], -1)[:, None]
+                states = states.replace(quat=jp.where(a, quat, states.quat))
             p = states.pos
             core = data.sim_data.core.replace(rng_key=key)
             # Sensor reveal flags as seen from the new position
@@ -595,13 +636,20 @@ class RacerEnv(VecDroneRaceEnv):
         self._since_pass = jp.zeros(self.num_envs, dtype=jp.int32)
         if self._last_act is not None:
             self._last_act = jp.zeros((self.num_envs, 3))
+        self._yaw_sp = self._heading(obs)  # Start by holding the current heading
         x = self._observe(obs)
         return x, self._with_critic_obs(dict(info), x)
 
     def step(self, action: Array) -> tuple[Array, Array, Array, Array, dict]:
-        """Step all worlds with network actions (N, 3)."""
+        """Step all worlds with network actions (N, 3) or (N, 4) (yaw rate, body rates)."""
         prev = self.data
-        cmd = self._action_map(action, self._yaw)
+        if self._mode == "yaw_rate":
+            heading = self._heading({"quat": prev.sim_data.states.quat[:, 0]})
+            cmd, self._yaw_sp = self._attitude_yaw_rate(action, self._yaw_sp, heading)
+        elif self._mode == "body_rate":
+            cmd = self._body_rates(action)
+        else:
+            cmd = self._action_map(action, self._yaw)
         obs, _, terminated, truncated, _ = super().step(cmd)
         reward, info, self._via_todo = self._reward(
             prev, self.data, self._via_todo, crash_penalty=self._crash_penalty
@@ -615,6 +663,8 @@ class RacerEnv(VecDroneRaceEnv):
         if self._last_act is not None:  # The auto-reset step starts a new episode: no last action
             last = self._last_action_input(action, cmd)
             self._last_act = jp.where(info["valid"][:, None], last, 0.0)
+        if self._mode == "yaw_rate":  # A new episode starts by holding its initial heading
+            self._yaw_sp = jp.where(info["valid"], self._yaw_sp, self._heading(obs))
         x = self._observe(obs)
         return x, reward, terminated, truncated, self._with_critic_obs(info, x)
 
@@ -630,6 +680,9 @@ class RacerEnv(VecDroneRaceEnv):
         """Network observations from race observations; remembers the frame for the next action."""
         if self._frame_yaw is not None:
             self._yaw = self._frame_yaw(obs)
+        kwargs = {}
         if self._last_act is not None:
-            return self._build_obs(obs, last_act=self._last_act)
-        return self._build_obs(obs)
+            kwargs["last_act"] = self._last_act
+        if self._mode == "yaw_rate":
+            kwargs["yaw_sp"] = self._yaw_sp
+        return self._build_obs(obs, **kwargs)

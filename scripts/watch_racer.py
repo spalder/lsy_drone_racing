@@ -7,6 +7,10 @@ Uses the newest runs/racer/*/checkpoint.pt unless --run is given. Needs torch (t
 
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault("JAX_PLATFORMS", "cpu")  # Evaluation needs no GPU; don't reserve GPU memory
+
 import time
 from pathlib import Path
 
@@ -61,12 +65,13 @@ def watch(
         render: Open the viewer (False only prints the episode outcomes).
     """
     path = Path(run) if run else sorted((ROOT / "runs" / "racer").glob("*/checkpoint.pt"))[-1].parent
-    ck = torch.load(path / "checkpoint.pt", weights_only=False)
+    ck = torch.load(path / "checkpoint.pt", weights_only=False, map_location="cpu")  # GPU runs too
     args = ck["args"]
     obs_dim = ck["obs_mean"].shape[0]
     critic_dim = ck["agent"]["critic.0.weight"].shape[1]  # Larger with a privileged critic
+    act_dim = ck["agent"]["actor_logstd"].shape[-1]  # 4 with a yaw-rate output or body rates
     agent = Agent(
-        obs_dim, 3, args["hidden"], tuple(args["logstd_init"]), critic_dim,
+        obs_dim, act_dim, args["hidden"], tuple(ck["agent"]["actor_logstd"][0].tolist()), critic_dim,
         ck.get("actor_groups"), args.get("enc_hidden", 64), args.get("enc_out", 32),
     )
     agent.load_state_dict(ck["agent"])
@@ -78,7 +83,7 @@ def watch(
     cfg.sim.render = render
     env = RacerEnv(
         num_envs=1,
-        freq=cfg.env.freq,
+        freq=args.get("freq", 0) or cfg.env.freq,
         sim_config=cfg.sim,
         track=cfg.env.track,
         sensor_range=cfg.env.sensor_range,
@@ -118,8 +123,12 @@ def watch(
         id_gates=args.get("id_gates", False),
         pass_onehot=args.get("pass_onehot", False),
         ceiling=args.get("ceiling", 0.0),
+        control=args.get("control", "attitude"),
+        yaw_rate=args.get("yaw_rate", False),
+        heading_frame=args.get("heading_frame", False),
+        air_start_yaw=args.get("air_start_yaw", False),
     )
-    dt = 1.0 / cfg.env.freq
+    dt = 1.0 / (args.get("freq", 0) or cfg.env.freq)
     n_pass = env.data.gate_sequence.shape[0]
 
     def describe_start() -> tuple[int, str]:

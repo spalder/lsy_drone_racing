@@ -203,3 +203,17 @@ it  194/572 step   50.9M | gates 1.76 (max 5) fin 0.40 lap 0.16 in 7.56s crash 0
 it  195/572 step   51.1M | gates 1.71 (max 5) fin 0.36 lap 0.15 in 7.61s crash 0.59 wall 0.05 high 0.00 stall 0.00 pen 10 ep 2.9s | r/step 0.2008 vl 8.399 kl 0.0051 ev 0.58 sig 0.50/0.20/0.25 | 4602 sps
 it  196/572 step   51.4M | gates 1.77 (max 5) fin 0.40 lap 0.19 in 7.62s crash 0.57 wall 0.05 high 0.00 stall 0.00 pen 10 ep 2.9s | r/step 0.2095 vl 8.097 kl 0.0057 ev 0.59 sig 0.50/0.20/0.25 | 4678 sps
 it  197/572 step   51.6M | gates 1.74 (max 5) fin 0.37 lap 0.14 in 7.52s crash 0.58 wall 0.05 high 0.00 stall 0.00 pen 10 ep 2.9s | r/step 0.2045 vl 8.319 kl 0.0059 ev 0.58 sig 0.50/0.20/0.25 | 4758 sps
+it  198/572 step   51.9M | gates 1.77 (max 5) fin 0.39 lap 0.19 in 7.82s crash 0.58 wall 0.06 high 0.00 stall 0.00 pen 10 ep 3.0s | r/step 0.2054 vl 8.144 kl 0.0058 ev 0.59 sig 0.50/0.20/0.25 | 4911 sps
+it  199/572 step   52.2M | gates 1.72 (max 5) fin 0.36 lap 0.15 in 7.59s crash 0.60 wall 0.06 high 0.00 stall 0.00 pen 10 ep 2.9s | r/step 0.2035 vl 7.818 kl 0.0057 ev 0.58 sig 0.50/0.20/0.25 | 4465 sps
+it  200/572 step   52.4M | gates 1.73 (max 5) fin 0.39 lap 0.15 in 7.63s crash 0.57 wall 0.06 high 0.00 stall 0.00 pen 10 ep 2.9s | r/step 0.2085 vl 7.753 kl 0.0057 ev 0.60 sig 0.50/0.20/0.25 | 4301 sps
+it  201/572 step   52.7M | gates 1.78 (max 5) fin 0.39 lap 0.16 in 7.66s crash 0.57 wall 0.05 high 0.00 stall 0.00 pen 10 ep 2.9s | r/step 0.2068 vl 8.260 kl 0.0054 ev 0.57 sig 0.50/0.20/0.25 | 3943 sps
+it  202/572 step   53.0M | gates 1.78 (max 5) fin 0.39 lap 0.20 in 7.82s crash 0.58 wall 0.05 high 0.00 stall 0.00 pen 10 ep 3.0s | r/step 0.2095 vl 8.208 kl 0.0058 ev 0.58 sig 0.50/0.20/0.25 | 2535 sps
+it  203/572 step   53.2M | gates 1.71 (max 5) fin 0.36 lap 0.15 in 7.80s crash 0.60 wall 0.05 high 0.00 stall 0.00 pen 10 ep 2.9s | r/step 0.2055 vl 9.076 kl 0.0053 ev 0.56 sig 0.50/0.20/0.25 | 2725 sps
+it  204/572 step   53.5M | gates 1.73 (max 5) fin 0.36 lap 0.13 in 7.48s crash 0.60 wall 0.05 high 0.00 stall 0.00 pen 10 ep 2.9s | r/step 0.2023 vl 8.409 kl 0.0052 ev 0.58 sig 0.50/0.20/0.25 | 2871 sps
+it  205/572 step   53.7M | gates 1.77 (max 5) fin 0.39 lap 0.19 in 7.70s crash 0.57 wall 0.05 high 0.00 stall 0.00 pen 10 ep 2.9s | r/step 0.2065 vl 8.483 kl 0.0054 ev 0.57 sig 0.50/0.21/0.25 | 3544 sps
+it  206/572 step   54.0M | gates 1.75 (max 5) fin 0.41 lap 0.18 in 7.68s crash 0.56 wall 0.04 high 0.00 stall 0.00 pen 10 ep 2.9s | r/step 0.2102 vl 8.391 kl 0.0061 ev 0.58 sig 0.50/0.21/0.25 | 4638 sps
+it  207/572 step   54.3M | gates 1.78 (max 5) fin 0.38 lap 0.17 in 7.67s crash 0.58 wall 0.05 high 0.00 stall 0.00 pen 10 ep 3.0s | r/step 0.2049 vl 8.319 kl 0.0056 ev 0.58 sig 0.50/0.21/0.25 | 4639 sps
+it  208/572 step   54.5M | gates 1.78 (max 5) fin 0.39 lap 0.19 in 7.62s crash 0.58 wall 0.05 high 0.00 stall 0.00 pen 10 ep 3.0s | r/step 0.2054 vl 8.030 kl 0.0056 ev 0.58 sig 0.50/0.21/0.25 | 3045 sps
+it  209/572 step   54.8M | gates 1.81 (max 5) fin 0.39 lap 0.21 in 7.68s crash 0.56 wall 0.05 high 0.00 stall 0.00 pen 10 ep 3.0s | r/step 0.2073 vl 8.490 kl 0.0060 ev 0.58 sig 0.50/0.21/0.25 | 4985 sps
+it  210/572 step   55.1M | gates 1.78 (max 5) fin 0.39 lap 0.18 in 7.44s crash 0.57 wall 0.05 high 0.00 stall 0.00 pen 10 ep 2.9s | r/step 0.2067 vl 8.457 kl 0.0052 ev 0.58 sig 0.50/0.21/0.25 | 4807 sps
+it  211/572 step   55.3M | gates 1.82 (max 5) fin 0.38 lap 0.15 in 7.59s crash 0.58 wall 0.05 high 0.00 stall 0.00 pen 10 ep 3.0s | r/step 0.2081 vl 8.070 kl 0.0054 ev 0.57 sig 0.50/0.21/0.25 | 4901 sps

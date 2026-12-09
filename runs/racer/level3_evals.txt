@@ -43,3 +43,4 @@
 25 it100: finished 13.9% crashed 84.6% timeout 1.6% | lap median 7.34 s, best 5.00 s | failed by pass: pass 0: 58 pass 1: 144 pass 2: 127 pass 3: 57 pass 4: 55
 25 it150: finished 19.3% crashed 80.7% timeout 0.0% | lap median 7.06 s, best 4.92 s | failed by pass: pass 0: 45 pass 1: 137 pass 2: 106 pass 3: 60 pass 4: 65
 # 2026-12-09 16:2x: evals from here on also fail courses that fly through a gate other than the target's pass (backwards or not the target); earlier lines did not (run 20 final would be ~43% instead of 49%).
+25 it200: finished 19.5% crashed 76.0% illegal gate 4.5% timeout 0.0% | lap median 6.98 s, best 5.52 s | failed by pass: pass 0: 55 pass 1: 110 pass 2: 96 pass 3: 59 pass 4: 92

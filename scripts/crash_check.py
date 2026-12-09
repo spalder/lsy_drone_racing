@@ -10,6 +10,10 @@ envs/assets/gate.xml (frame top/bottom/left/right and stand), poles the capsules
 
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault("JAX_PLATFORMS", "cpu")  # Evaluation needs no GPU; don't reserve GPU memory
+
 from collections import Counter
 from pathlib import Path
 
@@ -70,17 +74,14 @@ def check(run: str, n: int = 512, seed: int = 0, config: str = "level3.toml"):
     """Fly n courses and print what the crashes hit, overall and per target pass."""
     actor = Actor(ROOT / run / "actor.npz")
     cfg = load_config(ROOT / "config" / config)
-    options = {k: getattr(actor, k) for k in ("nearest_poles", "gate_frame", "nearest_gates",
-               "last_action", "exit_gate", "all_gates", "prev_gate", "body_rates", "frame_blend",
-               "next_rel_target", "id_gates", "pass_onehot")
-               if hasattr(actor, k)}
-    env = RacerEnv(num_envs=n, freq=cfg.env.freq, sim_config=cfg.sim, track=cfg.env.track,
+    freq = actor.freq or cfg.env.freq
+    env = RacerEnv(num_envs=n, freq=freq, sim_config=cfg.sim, track=cfg.env.track,
                    sensor_range=cfg.env.sensor_range, disturbances=cfg.env.get("disturbances"),
                    randomizations=cfg.env.get("randomizations"), seed=seed, air_start_frac=0.0,
-                   c_offset=actor.c_offset, c_scale=actor.c_scale, **options)
+                   c_offset=actor.c_offset, c_scale=actor.c_scale, **actor.env_options)
     env.reset(seed=seed)
     obs = np.asarray(env._observe({k: v[:, 0] for k, v in race_obs(env.data).items()}))
-    dt = 1.0 / cfg.env.freq
+    dt = 1.0 / freq
     seq = np.asarray(env.data.gate_sequence)
     n_pass = len(seq)
     low = np.asarray(env.data.pos_limit_low).reshape(-1)[:3]
@@ -91,7 +92,7 @@ def check(run: str, n: int = 512, seed: int = 0, config: str = "level3.toml"):
     # Illegal gate crossings (racer_env.illegal_crossing): backwards, or a gate that isn't the target
     backward = np.zeros(n, dtype=int)
     finished = np.zeros(n, dtype=bool)
-    for _ in range(int(30 * cfg.env.freq)):
+    for _ in range(int(30 * freq)):
         d = env.data
         prev_pos = np.asarray(d.sim_data.states.pos[:, 0])
         prev_vel = np.asarray(d.sim_data.states.vel[:, 0])

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import dataclasses
+import os
 import random
 import shutil
 import time
@@ -20,7 +21,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+# JAX (the simulation) must not grab most of the GPU memory up front: PyTorch (PPO) needs it too
+os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
+
 import fire
+import jax
 import numpy as np
 import torch
 import torch.nn as nn
@@ -43,6 +48,8 @@ class Args:
 
     seed: int = 42
     config: str = "level2_racer_train.toml"
+    device: str = "cpu"  # "cuda" trains on the GPU: simulation (JAX) and PPO (PyTorch) stay there
+    freq: int = 0  # Policy (env step) frequency in Hz; 0 uses the config's
     resume: str | None = None  # Run dir whose checkpoint.pt (weights, sigma, obs statistics) to continue
     continue_run: str | None = None  # Interrupted run dir to finish in place, with its own settings
     note: str = ""  # Short description of the run, written to note.md in the run dir
@@ -68,7 +75,7 @@ class Args:
 
     # Network: action order is [c, roll, pitch]
     hidden: int = 128
-    logstd_init: tuple[float, float, float] = (-1.0, -1.5, -1.5)
+    logstd_init: tuple[float, ...] = (-1.0, -1.5, -1.5)  # Per action; the last repeats if short
     sigma_scale: float = 1.0  # On resume, multiply the action noise std by this (low-noise fine-tune)
     obs_clip: float = 5.0
     # Pole inputs: 0 = all poles in ID order (runs up to 18), k = the k nearest poles, nearest first
@@ -99,6 +106,12 @@ class Args:
     ceiling: float = 0.0  # Flying higher than this (m, e.g. the pole tops) counts as a crash
     # Flying through any gate except as the target's pass (backwards, or not the target) is a crash
     any_gate_crash: bool = False
+    # Control: "attitude" or "body_rate" ([wx, wy, wz, thrust], first-principles dynamics only)
+    control: str = "attitude"
+    yaw_rate: bool = False  # Attitude control with a 4th output: yaw rate (heading is controlled)
+    heading_frame: bool = False  # Inputs in the drone's heading frame (x along the nose, z up)
+    heading_coef: float = 0.0  # Reward for pointing the nose at the target gate (per step)
+    air_start_yaw: bool = False  # Mid-air starts face a random direction
 
     # Reward. progress_coef = 5 restores the paper's ratio of progress to the other terms for
     # this slower drone (progress per step ~0.02 here vs ~0.2 in the paper).
@@ -172,16 +185,19 @@ def set_seeds(seed: int):
 def make_env(args: Args) -> JaxToTorch:
     """Create the vectorized training env."""
     config = load_config(ROOT / "config" / args.config)
+    env_device = "gpu" if args.device.startswith("cuda") else "cpu"
+    # New JAX arrays (actions, weights) must live where the simulation runs
+    jax.config.update("jax_default_device", jax.devices(env_device)[0])
     env = RacerEnv(
         num_envs=args.num_envs,
-        freq=config.env.freq,
+        freq=args.freq or config.env.freq,
         sim_config=config.sim,
         track=config.env.track,
         sensor_range=config.env.sensor_range,
         disturbances=config.env.get("disturbances"),
         randomizations=config.env.get("randomizations"),
         seed=args.seed,
-        device="cpu",
+        device=env_device,
         progress_coef=args.progress_coef,
         height_weight=args.height_weight,
         approach_dist=args.approach_dist,
@@ -220,8 +236,13 @@ def make_env(args: Args) -> JaxToTorch:
         pass_onehot=args.pass_onehot,
         ceiling=args.ceiling,
         any_gate_crash=args.any_gate_crash,
+        control=args.control,
+        yaw_rate=args.yaw_rate,
+        heading_frame=args.heading_frame,
+        heading_coef=args.heading_coef,
+        air_start_yaw=args.air_start_yaw,
     )
-    return JaxToTorch(env, torch.device("cpu"))
+    return JaxToTorch(env, torch.device(args.device))
 
 
 def episode_start(envs: JaxToTorch) -> tuple[Tensor, Tensor]:
@@ -230,8 +251,8 @@ def episode_start(envs: JaxToTorch) -> tuple[Tensor, Tensor]:
     Read right after a reset, this is the start gate and start type of the new episode.
     """
     data = envs.unwrapped.data
-    n0 = torch.as_tensor(np.asarray(data.n_gates_passed[:, 0]))
-    ground = torch.as_tensor(np.asarray(data.sim_data.states.pos[:, 0, 2]) < 0.1)
+    n0 = torch.as_tensor(np.asarray(data.n_gates_passed[:, 0]), device=envs.device)
+    ground = torch.as_tensor(np.asarray(data.sim_data.states.pos[:, 0, 2]) < 0.1, device=envs.device)
     return n0, ground
 
 
@@ -443,23 +464,23 @@ def save_checkpoint(
         for g, encoder in enumerate(actor.encoders):
             enc_layers = [m for m in encoder if isinstance(m, nn.Linear)]
             for j, layer in enumerate(enc_layers):
-                structure[f"enc{g}_W{j}"] = layer.weight.detach().numpy()
-                structure[f"enc{g}_b{j}"] = layer.bias.detach().numpy()
+                structure[f"enc{g}_W{j}"] = layer.weight.detach().cpu().numpy()
+                structure[f"enc{g}_b{j}"] = layer.bias.detach().cpu().numpy()
         structure |= {
             "group_start": np.array([g[0] for g in actor.groups], dtype=np.int32),
             "group_size": np.array([g[1] for g in actor.groups], dtype=np.int32),
             "group_count": np.array([g[2] for g in actor.groups], dtype=np.int32),
-            "rest_idx": actor.rest_idx.numpy().astype(np.int32),
+            "rest_idx": actor.rest_idx.cpu().numpy().astype(np.int32),
         }
         actor = actor.mlp
     layers = [m for m in actor if isinstance(m, nn.Linear)]
     np.savez(
         path / "actor.npz",
         **structure,
-        **{f"W{i}": layer.weight.detach().numpy() for i, layer in enumerate(layers)},
-        **{f"b{i}": layer.bias.detach().numpy() for i, layer in enumerate(layers)},
-        obs_mean=obs_rms.mean.numpy().astype(np.float32),
-        obs_std=obs_rms.std.numpy().astype(np.float32),
+        **{f"W{i}": layer.weight.detach().cpu().numpy() for i, layer in enumerate(layers)},
+        **{f"b{i}": layer.bias.detach().cpu().numpy() for i, layer in enumerate(layers)},
+        obs_mean=obs_rms.mean.cpu().numpy().astype(np.float32),
+        obs_std=obs_rms.std.cpu().numpy().astype(np.float32),
         obs_clip=np.float32(obs_rms.clip),
         c_offset=np.float32(args.c_offset),
         c_scale=np.float32(args.c_scale),
@@ -476,6 +497,10 @@ def save_checkpoint(
         next_rel_target=np.bool_(args.next_rel_target),
         id_gates=np.bool_(args.id_gates),
         pass_onehot=np.bool_(args.pass_onehot),
+        control=np.str_(args.control),
+        yaw_rate=np.bool_(args.yaw_rate),
+        heading_frame=np.bool_(args.heading_frame),
+        freq=np.int32(args.freq or load_config(ROOT / "config" / args.config).env.freq),
     )
 
 
@@ -501,7 +526,7 @@ def train(**kwargs: Any) -> Path:
         # Continue an interrupted run in place with its own settings, from its last checkpoint. The
         # optimizer state is not saved, so Adam restarts its moment estimates.
         run_path = ROOT / args.continue_run
-        ck = torch.load(run_path / "checkpoint.pt", weights_only=False)
+        ck = torch.load(run_path / "checkpoint.pt", weights_only=False, map_location=args.device)
         saved = {k: v for k, v in ck["args"].items() if k not in ("batch_size", "num_iterations")}
         # Settings given on the command line override the run's own (e.g. a new rule)
         changed = {k: v for k, v in kwargs.items() if k != "continue_run"}
@@ -521,18 +546,21 @@ def train(**kwargs: Any) -> Path:
         run_path.mkdir(parents=True, exist_ok=True)
         write_note(run_path, args, kwargs)
     set_seeds(args.seed + start_it)
+    (run_path / "iterations.txt").write_text(f"{args.num_iterations}\n")  # For eval_loop.sh
     print(f"Run dir: {run_path}")
     print(f"{args.num_iterations} iterations of {args.batch_size} samples")
 
     envs = make_env(args)
     obs_dim = envs.single_observation_space.shape[0]
     act_dim = envs.single_action_space.shape[0]
-    dt = 1.0 / load_config(ROOT / "config" / args.config).env.freq
+    dt = 1.0 / (args.freq or load_config(ROOT / "config" / args.config).env.freq)
+    torch.set_default_device(args.device)  # Model, buffers and statistics live on this device
+    pad = lambda v: tuple(v[:act_dim]) + (v[-1],) * (act_dim - len(v))  # noqa: E731
     privileged = args.privileged_critic
     critic_dim = envs.unwrapped.critic_obs_dim if privileged else obs_dim
     groups = envs.unwrapped.obs_groups if args.shared_encoders else None
     agent = Agent(
-        obs_dim, act_dim, args.hidden, args.logstd_init, critic_dim, groups, args.enc_hidden,
+        obs_dim, act_dim, args.hidden, pad(args.logstd_init), critic_dim, groups, args.enc_hidden,
         args.enc_out,
     )
     optimizer = optim.AdamW(agent.parameters(), lr=args.learning_rate, eps=1e-5)
@@ -540,7 +568,9 @@ def train(**kwargs: Any) -> Path:
     critic_rms = RunningMeanStd(critic_dim, args.obs_clip) if privileged else None
     if args.continue_run or args.resume:
         if args.resume and not args.continue_run:
-            ck = torch.load(ROOT / args.resume / "checkpoint.pt", weights_only=False)
+            ck = torch.load(
+                ROOT / args.resume / "checkpoint.pt", weights_only=False, map_location=args.device
+            )
         agent.load_state_dict(ck["agent"])
         obs_rms.mean, obs_rms.var, obs_rms.count = ck["obs_mean"], ck["obs_var"], ck["obs_count"]
         if critic_rms is not None and "critic_obs_mean" in ck:
@@ -575,7 +605,7 @@ def train(**kwargs: Any) -> Path:
     # Failure-weighted mid-air starts: smoothed failure rate per target pass
     n_pass = int(envs.unwrapped.data.gate_sequence.shape[0])
     fail_ema = np.full(n_pass, 0.5)
-    log_sigma_max = torch.log(torch.tensor([args.sigma_max])) if args.sigma_max else None
+    log_sigma_max = torch.log(torch.tensor([pad(args.sigma_max)])) if args.sigma_max else None
     ep_len = torch.zeros(N)
     n_start, ground = episode_start(envs)  # Start gate index and ground/mid-air of each episode
     reported = torch.zeros(N, dtype=torch.bool)  # Timeouts are reported on two consecutive steps
@@ -599,7 +629,8 @@ def train(**kwargs: Any) -> Path:
             penalty = args.penalty_start + frac * (args.crash_penalty - args.penalty_start)
             stall = args.penalty_start + frac * (args.stall_penalty - args.penalty_start)
             envs.unwrapped.set_penalties(penalty, stall)
-        attempts, failures = np.zeros(n_pass), np.zeros(n_pass)
+        attempts, failures = torch.zeros(n_pass), torch.zeros(n_pass)
+        pass_ids = torch.arange(n_pass)
         ep_gates, ep_lens, lap_times = [], [], []
         n_finish = n_crash = n_stall = n_wrong = n_wall = n_via = n_ceiling = n_illegal = 0
         n_trunc = n_ground = n_ground_finish = 0
@@ -635,10 +666,9 @@ def train(**kwargs: Any) -> Path:
             reported |= ended
             ep_gates += (info["gates_passed"] - n_start)[ended].tolist()
             # Per-pass attempts and failures (an episode fails at the pass it was flying to)
-            for s0, e in zip(n_start[ended].tolist(), info["gates_passed"][ended].tolist()):
-                attempts[s0 : min(e, n_pass - 1) + 1] += 1
-                if e < n_pass:
-                    failures[e] += 1
+            s0, e = n_start[ended][:, None], info["gates_passed"][ended][:, None]
+            attempts += ((pass_ids >= s0) & (pass_ids <= e.clamp(max=n_pass - 1))).sum(0)
+            failures += (pass_ids == e).sum(0)
             ep_lens += (ep_len[ended] * dt).tolist()
             n_finish += int(finished.sum())
             n_ground_finish += int((finished & ground).sum())
@@ -661,6 +691,7 @@ def train(**kwargs: Any) -> Path:
         # GAE. Terminations cut the value, truncations only cut the advantage chain. Junk steps
         # always follow a termination or truncation, so they never leak into valid advantages.
         if args.failure_starts > 0:  # Start more mid-air episodes at the passes that fail most
+            attempts, failures = attempts.cpu().numpy(), failures.cpu().numpy()
             rate = failures / np.maximum(attempts, 1)
             fail_ema = np.where(attempts > 0, 0.9 * fail_ema + 0.1 * rate, fail_ema)
             weights = (1 - args.failure_starts) / n_pass + args.failure_starts * fail_ema / max(
@@ -745,7 +776,7 @@ def train(**kwargs: Any) -> Path:
         if privileged:
             critic_rms.update(raw_cobs.reshape(-1, critic_dim)[mask])
 
-        y_pred, y_true = b_values.numpy(), b_returns.numpy()
+        y_pred, y_true = b_values.cpu().numpy(), b_returns.cpu().numpy()
         var_y = np.var(y_true)
         explained_var = np.nan if var_y == 0 else 1 - np.var(y_true - y_pred) / var_y
         sigma = torch.exp(agent.actor_logstd).detach().flatten().tolist()

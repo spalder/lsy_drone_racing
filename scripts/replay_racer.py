@@ -11,6 +11,10 @@ it), flown from the ground start with the deterministic policy (as eval_racer.py
 
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault("JAX_PLATFORMS", "cpu")  # Evaluation needs no GPU; don't reserve GPU memory
+
 import time
 from pathlib import Path
 
@@ -31,19 +35,17 @@ except ImportError:  # Run from the repository root
     from scripts.eval_racer import Actor
 
 ROOT = Path(__file__).parents[1]
-OPTIONS = ("nearest_poles", "gate_frame", "nearest_gates", "last_action", "exit_gate", "all_gates",
-           "prev_gate", "body_rates", "frame_blend", "next_rel_target", "id_gates", "pass_onehot")
 
 
 def _make_env(actor: Actor, config: str, render: bool) -> tuple[RacerEnv, float]:
     cfg = load_config(ROOT / "config" / config)
     cfg.sim.render = render
-    options = {k: getattr(actor, k) for k in OPTIONS if hasattr(actor, k)}
-    env = RacerEnv(num_envs=1, freq=cfg.env.freq, sim_config=cfg.sim, track=cfg.env.track,
+    freq = actor.freq or cfg.env.freq
+    env = RacerEnv(num_envs=1, freq=freq, sim_config=cfg.sim, track=cfg.env.track,
                    sensor_range=cfg.env.sensor_range, disturbances=cfg.env.get("disturbances"),
                    randomizations=cfg.env.get("randomizations"), seed=0, air_start_frac=0.0,
-                   c_offset=actor.c_offset, c_scale=actor.c_scale, **options)
-    return env, 1.0 / cfg.env.freq
+                   c_offset=actor.c_offset, c_scale=actor.c_scale, **actor.env_options)
+    return env, 1.0 / freq
 
 
 def _fly(env: RacerEnv, actor: Actor, dt: float, seed: int, render: bool = False,

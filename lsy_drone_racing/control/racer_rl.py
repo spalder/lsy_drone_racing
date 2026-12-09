@@ -20,6 +20,7 @@ from lsy_drone_racing.control.racer_core import (
     actor_forward,
     build_obs,
     frame_yaw,
+    heading_yaw,
     last_action_input,
     waypoint_pos,
 )
@@ -87,6 +88,17 @@ class RacerRL(Controller):
         self.id_gates = bool(actor["id_gates"]) if "id_gates" in actor else False
         self.pass_onehot = bool(actor["pass_onehot"]) if "pass_onehot" in actor else False
         self._last_act = np.zeros((1, 3), dtype=np.float32) if has_last else None
+        # Heading frame and yaw-rate output (run 26): the controller keeps the yaw setpoint
+        self.heading_frame = bool(actor["heading_frame"]) if "heading_frame" in actor else False
+        self.yaw_rate = bool(actor["yaw_rate"]) if "yaw_rate" in actor else False
+        control = str(actor["control"]) if "control" in actor else "attitude"
+        if control != "attitude":
+            raise ValueError(f"This actor was trained with {control} control; it needs attitude")
+        freq = int(actor["freq"]) if "freq" in actor else 0
+        if freq and freq != config.env.freq:
+            raise ValueError(f"The actor runs at {freq} Hz, the env at {config.env.freq} Hz")
+        self.dt = 1.0 / config.env.freq
+        self._yaw_sp = None
         # Drone position, input-frame yaw and frame waypoint for rendering
         self._pos, self._yaw, self._waypoint = None, 0.0, None
         self.action_map = ActionMap(config.sim.drone, config.sim.dynamics, c_offset, c_scale)
@@ -96,6 +108,9 @@ class RacerRL(Controller):
     ) -> NDArray[np.floating]:
         """Attitude command [roll, pitch, yaw, thrust] from the network's mean action."""
         batch = {k: np.asarray(v)[None] for k, v in obs.items()}
+        heading = float(np.asarray(heading_yaw(batch))[0])
+        if self.yaw_rate and self._yaw_sp is None:  # First step of an episode: hold the heading
+            self._yaw_sp = heading
         x = build_obs(
             batch,
             self.nearest_poles,
@@ -111,29 +126,38 @@ class RacerRL(Controller):
             self.next_rel_target,
             self.id_gates,
             self.pass_onehot,
+            heading_frame=self.heading_frame,
+            yaw_sp=np.array([self._yaw_sp], dtype=np.float32) if self.yaw_rate else None,
         )
         x = np.asarray(x)[0]
-        yaw = (
-            float(np.asarray(frame_yaw(batch, self.frame_waypoint, self.frame_blend))[0])
-            if self.gate_frame
-            else None
-        )
-        self._pos, self._yaw = np.asarray(obs["pos"]), yaw or 0.0
+        if self.gate_frame:
+            yaw = float(np.asarray(frame_yaw(batch, self.frame_waypoint, self.frame_blend))[0])
+        else:
+            yaw = None
+        self._pos = np.asarray(obs["pos"])
+        self._yaw = heading if self.heading_frame else (yaw or 0.0)
         if self.gate_frame and self.frame_waypoint > 0:
             self._waypoint = np.asarray(waypoint_pos(batch, self.frame_waypoint))
         if self.obs_mean.shape[0] > x.shape[0]:  # Run 18's actor: 51st input is the mass, nominal 0.5
             x = np.append(x, 0.5)
         h = np.clip((x - self.obs_mean) / self.obs_std, -self.obs_clip, self.obs_clip)
         h = actor_forward(self.params, h[None])[0]
+        if self.yaw_rate:  # [roll, pitch, yaw setpoint, thrust]; the setpoint moves at the rate
+            cmd, sp = self.action_map.attitude_yaw_rate(
+                h, np.float32(self._yaw_sp), np.float32(heading), self.dt
+            )
+            self._yaw_sp = float(sp)
+            return np.asarray(cmd, dtype=np.float32)
         cmd = np.asarray(self.action_map(h, yaw), dtype=np.float32)
         if self._last_act is not None:
             self._last_act = np.asarray(last_action_input(h, cmd), dtype=np.float32)[None]
         return cmd
 
     def episode_reset(self):
-        """A new episode starts without a previous command."""
+        """A new episode starts without a previous command and holds its initial heading."""
         if self._last_act is not None:
             self._last_act = np.zeros((1, 3), dtype=np.float32)
+        self._yaw_sp = None
 
     def render_callback(self, sim: Sim):
         """Show the network's input frame at the drone and the point its x aims at."""
