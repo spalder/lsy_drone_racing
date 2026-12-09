@@ -170,6 +170,7 @@ def illegal_crossing(prev: EnvData, data: EnvData) -> Array:
         "ceiling",
         "any_gate_crash",
         "heading_coef",
+        "velocity_heading_coef",
     ),
 )
 def racer_reward(
@@ -193,6 +194,7 @@ def racer_reward(
     ceiling: float = 0.0,
     any_gate_crash: bool = False,
     heading_coef: float = 0.0,
+    velocity_heading_coef: float = 0.0,
 ) -> tuple[Array, dict[str, Array], Array]:
     """Reward, episode flags and the next via state for the transition prev -> data.
 
@@ -262,6 +264,16 @@ def racer_reward(
             jp.linalg.norm(nose, axis=-1) * jp.linalg.norm(to_gate, axis=-1), 1e-6
         )
         reward = reward + heading_coef * (cos - 1.0)
+    if velocity_heading_coef > 0:  # Nose along the horizontal velocity: linear in the angle
+        nose = quat2mat(data.sim_data.states.quat[:, 0])[:, :2, 0]
+        v_xy = data.sim_data.states.vel[:, 0, :2]
+        angle = jp.abs(
+            (jp.arctan2(nose[:, 1], nose[:, 0]) - jp.arctan2(v_xy[:, 1], v_xy[:, 0]) + jp.pi)
+            % (2 * jp.pi) - jp.pi
+        )
+        # Below 0.5 m/s the direction of motion is noise (hover, takeoff): fade the term out
+        weight = jp.clip(jp.linalg.norm(v_xy, axis=-1) / 0.5, 0.0, 1.0)
+        reward = reward - velocity_heading_coef * angle / jp.pi * weight
     reward = reward + finish_bonus * just_finished
     reward = jp.where(crashed | wrong_way | wall | above | illegal_crash, -crash_penalty, reward)
     reward = jp.where(after_finish, 0.0, reward)
@@ -409,6 +421,7 @@ class RacerEnv(VecDroneRaceEnv):
         heading_frame: bool = False,
         yaw_rate: bool = False,
         heading_coef: float = 0.0,
+        velocity_heading_coef: float = 0.0,
         air_start_yaw: bool = False,
         pass_start_frac: float = 0.0,
         pole_start_frac: float = 0.0,
@@ -521,6 +534,7 @@ class RacerEnv(VecDroneRaceEnv):
             ceiling=float(ceiling),
             any_gate_crash=any_gate_crash,
             heading_coef=float(heading_coef),
+            velocity_heading_coef=float(velocity_heading_coef),
         )
         act_dim = 3 if self._mode == "attitude" else 4
         self.single_action_space = spaces.Box(-1.0, 1.0, shape=(act_dim,), dtype=np.float32)

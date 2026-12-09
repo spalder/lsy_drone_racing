@@ -111,6 +111,9 @@ class Args:
     yaw_rate: bool = False  # Attitude control with a 4th output: yaw rate (heading is controlled)
     heading_frame: bool = False  # Inputs in the drone's heading frame (x along the nose, z up)
     heading_coef: float = 0.0  # Reward for pointing the nose at the target gate (per step)
+    # Penalty for the nose pointing away from the horizontal velocity, per step:
+    # coef x angle / pi, faded out below 0.5 m/s
+    velocity_heading_coef: float = 0.0
     air_start_yaw: bool = False  # Mid-air starts face a random direction
     # Targeted mid-air starts (fractions of the mid-air starts): just behind the gate just passed,
     # and with the target leg's pole in the way; both moving at U(targeted_start_speed) m/s
@@ -245,6 +248,7 @@ def make_env(args: Args) -> JaxToTorch:
         yaw_rate=args.yaw_rate,
         heading_frame=args.heading_frame,
         heading_coef=args.heading_coef,
+        velocity_heading_coef=args.velocity_heading_coef,
         air_start_yaw=args.air_start_yaw,
         pass_start_frac=args.pass_start_frac,
         pole_start_frac=args.pole_start_frac,
