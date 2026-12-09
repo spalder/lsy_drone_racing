@@ -168,3 +168,34 @@ it  158/190 step   41.4M | gates 3.05 (max 5) fin 0.86 lap 0.84 in 5.14s crash 0
 it  159/190 step   41.7M | gates 2.98 (max 5) fin 0.85 lap 0.81 in 5.14s crash 0.15 wall 0.04 stall 0.00 ep 3.0s | r/step 0.3454 vl 4.748 kl 0.0038 ev 0.74 sig 0.67/0.16/0.16 | 9199 sps
 it  160/190 step   41.9M | gates 2.97 (max 5) fin 0.85 lap 0.83 in 5.15s crash 0.15 wall 0.04 stall 0.00 ep 3.0s | r/step 0.3471 vl 4.598 kl 0.0039 ev 0.73 sig 0.67/0.16/0.16 | 9223 sps
 it  161/190 step   42.2M | gates 3.06 (max 5) fin 0.85 lap 0.88 in 5.15s crash 0.14 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3503 vl 4.190 kl 0.0030 ev 0.74 sig 0.67/0.16/0.16 | 8925 sps
+it  162/190 step   42.5M | gates 3.00 (max 5) fin 0.86 lap 0.84 in 5.19s crash 0.14 wall 0.03 stall 0.00 ep 3.0s | r/step 0.3514 vl 4.547 kl 0.0036 ev 0.74 sig 0.67/0.16/0.16 | 8644 sps
+it  163/190 step   42.7M | gates 2.97 (max 5) fin 0.86 lap 0.88 in 5.16s crash 0.14 wall 0.03 stall 0.00 ep 3.0s | r/step 0.3480 vl 4.097 kl 0.0033 ev 0.76 sig 0.67/0.16/0.15 | 9435 sps
+it  164/190 step   43.0M | gates 3.04 (max 5) fin 0.87 lap 0.88 in 5.19s crash 0.13 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3479 vl 4.011 kl 0.0034 ev 0.77 sig 0.67/0.16/0.15 | 993 sps
+it  165/190 step   43.3M | gates 3.08 (max 5) fin 0.84 lap 0.81 in 5.19s crash 0.14 wall 0.04 stall 0.00 ep 3.1s | r/step 0.3469 vl 4.415 kl 0.0029 ev 0.75 sig 0.67/0.16/0.15 | 382 sps
+it  166/190 step   43.5M | gates 3.02 (max 5) fin 0.85 lap 0.80 in 5.20s crash 0.14 wall 0.04 stall 0.00 ep 3.1s | r/step 0.3494 vl 4.387 kl 0.0032 ev 0.74 sig 0.67/0.16/0.15 | 9988 sps
+it  167/190 step   43.8M | gates 3.09 (max 5) fin 0.88 lap 0.88 in 5.20s crash 0.12 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3490 vl 3.748 kl 0.0034 ev 0.78 sig 0.67/0.16/0.15 | 9954 sps
+it  168/190 step   44.0M | gates 3.07 (max 5) fin 0.87 lap 0.86 in 5.18s crash 0.12 wall 0.02 stall 0.00 ep 3.1s | r/step 0.3534 vl 3.988 kl 0.0031 ev 0.76 sig 0.67/0.16/0.15 | 9968 sps
+it  169/190 step   44.3M | gates 2.95 (max 5) fin 0.86 lap 0.86 in 5.18s crash 0.14 wall 0.03 stall 0.00 ep 3.0s | r/step 0.3493 vl 4.093 kl 0.0035 ev 0.76 sig 0.67/0.16/0.15 | 10043 sps
+it  170/190 step   44.6M | gates 3.03 (max 5) fin 0.86 lap 0.88 in 5.21s crash 0.13 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3492 vl 4.211 kl 0.0033 ev 0.75 sig 0.67/0.16/0.15 | 10468 sps
+it  171/190 step   44.8M | gates 3.03 (max 5) fin 0.85 lap 0.84 in 5.19s crash 0.14 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3516 vl 4.022 kl 0.0027 ev 0.76 sig 0.67/0.16/0.15 | 9811 sps
+it  172/190 step   45.1M | gates 3.03 (max 5) fin 0.87 lap 0.89 in 5.17s crash 0.13 wall 0.04 stall 0.00 ep 3.1s | r/step 0.3501 vl 4.461 kl 0.0028 ev 0.76 sig 0.67/0.16/0.15 | 10112 sps
+it  173/190 step   45.4M | gates 3.04 (max 5) fin 0.86 lap 0.83 in 5.13s crash 0.14 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3458 vl 4.286 kl 0.0035 ev 0.74 sig 0.67/0.16/0.15 | 10128 sps
+it  174/190 step   45.6M | gates 3.07 (max 5) fin 0.86 lap 0.84 in 5.20s crash 0.14 wall 0.02 stall 0.00 ep 3.1s | r/step 0.3522 vl 4.162 kl 0.0026 ev 0.75 sig 0.67/0.16/0.15 | 9607 sps
+it  175/190 step   45.9M | gates 3.01 (max 5) fin 0.86 lap 0.86 in 5.23s crash 0.13 wall 0.03 stall 0.00 ep 3.0s | r/step 0.3464 vl 3.674 kl 0.0030 ev 0.76 sig 0.67/0.16/0.15 | 9873 sps
+it  176/190 step   46.1M | gates 3.06 (max 5) fin 0.87 lap 0.84 in 5.19s crash 0.13 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3539 vl 4.231 kl 0.0028 ev 0.75 sig 0.67/0.16/0.15 | 9443 sps
+it  177/190 step   46.4M | gates 3.01 (max 5) fin 0.86 lap 0.88 in 5.16s crash 0.14 wall 0.03 stall 0.00 ep 3.0s | r/step 0.3486 vl 4.338 kl 0.0032 ev 0.76 sig 0.67/0.16/0.15 | 9996 sps
+it  178/190 step   46.7M | gates 3.03 (max 5) fin 0.86 lap 0.86 in 5.18s crash 0.14 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3484 vl 3.614 kl 0.0028 ev 0.76 sig 0.67/0.16/0.15 | 10234 sps
+it  179/190 step   46.9M | gates 3.05 (max 5) fin 0.87 lap 0.88 in 5.18s crash 0.12 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3511 vl 4.093 kl 0.0031 ev 0.76 sig 0.67/0.16/0.15 | 8873 sps
+it  180/190 step   47.2M | gates 3.05 (max 5) fin 0.86 lap 0.90 in 5.15s crash 0.13 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3517 vl 3.482 kl 0.0030 ev 0.76 sig 0.67/0.16/0.15 | 9162 sps
+it  181/190 step   47.4M | gates 3.08 (max 5) fin 0.87 lap 0.87 in 5.16s crash 0.12 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3509 vl 3.278 kl 0.0026 ev 0.79 sig 0.67/0.16/0.15 | 9752 sps
+it  182/190 step   47.7M | gates 3.04 (max 5) fin 0.87 lap 0.87 in 5.15s crash 0.13 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3519 vl 3.530 kl 0.0026 ev 0.78 sig 0.67/0.16/0.15 | 10805 sps
+it  183/190 step   48.0M | gates 2.96 (max 5) fin 0.85 lap 0.84 in 5.14s crash 0.15 wall 0.03 stall 0.00 ep 3.0s | r/step 0.3527 vl 4.513 kl 0.0024 ev 0.74 sig 0.67/0.16/0.15 | 10366 sps
+it  184/190 step   48.2M | gates 3.04 (max 5) fin 0.86 lap 0.87 in 5.15s crash 0.14 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3498 vl 4.191 kl 0.0027 ev 0.75 sig 0.67/0.16/0.15 | 10526 sps
+it  185/190 step   48.5M | gates 2.99 (max 5) fin 0.86 lap 0.89 in 5.14s crash 0.13 wall 0.04 stall 0.00 ep 3.0s | r/step 0.3501 vl 3.942 kl 0.0029 ev 0.76 sig 0.67/0.16/0.15 | 9939 sps
+it  186/190 step   48.8M | gates 3.00 (max 5) fin 0.85 lap 0.83 in 5.15s crash 0.14 wall 0.03 stall 0.00 ep 3.0s | r/step 0.3483 vl 4.255 kl 0.0025 ev 0.74 sig 0.67/0.16/0.15 | 10549 sps
+it  187/190 step   49.0M | gates 3.06 (max 5) fin 0.88 lap 0.88 in 5.19s crash 0.13 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3528 vl 3.820 kl 0.0024 ev 0.77 sig 0.67/0.16/0.15 | 10360 sps
+it  188/190 step   49.3M | gates 3.05 (max 5) fin 0.87 lap 0.89 in 5.19s crash 0.13 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3487 vl 3.493 kl 0.0020 ev 0.76 sig 0.67/0.16/0.15 | 10798 sps
+it  189/190 step   49.5M | gates 3.04 (max 5) fin 0.88 lap 0.90 in 5.15s crash 0.11 wall 0.03 stall 0.00 ep 3.0s | r/step 0.3553 vl 3.564 kl 0.0020 ev 0.78 sig 0.67/0.16/0.15 | 11875 sps
+it  190/190 step   49.8M | gates 3.09 (max 5) fin 0.87 lap 0.87 in 5.20s crash 0.13 wall 0.03 stall 0.00 ep 3.1s | r/step 0.3492 vl 3.741 kl 0.0008 ev 0.78 sig 0.67/0.16/0.15 | 11173 sps
+Trained 49807360 steps in 109.4 min
+/home/spalder/Work/lsy_drone_racing/runs/racer/20261125-153836

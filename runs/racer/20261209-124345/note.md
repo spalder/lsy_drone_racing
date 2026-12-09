@@ -1,0 +1,8 @@
+# Run 20261209-124345
+
+Run 25 (level 3, from scratch). Inputs (111): velocity, attitude, body rates; target gate corners relative to the drone; next gate corners relative to the target's corners (virtual exit gate 1.5 m behind the last gate on the last pass); all 4 gates in fixed ID slots; all 4 poles in fixed ID slots; pass one-hot. Gate frame blended after each pass (turns from the passed gate's direction to the target's between 0.3 and 0.8 m from the passed gate's center), so no input jumps at gate passes. Policy: one shared encoder for the 4 gate slots and one for the 4 pole slots (13 or 3 -> 64 -> 32, same weights per slot, codes kept in slot order), then 2x256; slot normalization pooled per group. Critic: plain 2x256 with privileged inputs (148). Reward and training: run 20's from-scratch settings (progress coef 5, height weight 4, crash -10, gate wall, no hover cutoff, entropy 0.01) plus exit shaping 0.1 m, flying above the pole tops (1.55 m) counts as a crash, noise std capped at 0.5/0.25/0.25, half the start legs weighted by failure rate, 80 pct mid-air starts at rest (below 1.45 m). Baseline: run 20 final 49.2 pct at 6.30 s.
+
+- Started: 2026-12-09 12:43
+- Resumed from: scratch
+- Config: level3.toml
+- Settings changed on the command line: config=level3.toml, gate_frame=True, frame_blend=0.5, next_rel_target=True, id_gates=True, nearest_poles=0, pass_onehot=True, body_rates=True, exit_gate=1.5, shared_encoders=True, hidden=256, privileged_critic=True, exit_dist=0.1, failure_starts=0.5, sigma_max=(0.5, 0.25, 0.25), ent_coef=0.01, height_weight=4, crash_penalty=10, ceiling=1.55, air_start_frac=0.8, total_timesteps=150000000

@@ -1,0 +1,45 @@
+19a it50: finished 0.0% crashed 48.0% timeout 52.0% | lap none | failed by pass: pass 0: 372 pass 1: 135 pass 2: 4 pass 3: 1 pass 4: 0
+19a it100: finished 0.0% crashed 68.2% timeout 31.8% | lap none | failed by pass: pass 0: 214 pass 1: 269 pass 2: 22 pass 3: 7 pass 4: 0
+19c it50: finished 1.0% crashed 99.0% timeout 0.0% | lap median 7.88 s, best 6.70 s | failed by pass: pass 0: 100 pass 1: 285 pass 2: 86 pass 3: 23 pass 4: 13
+19c it100: finished 3.5% crashed 96.3% timeout 0.2% | lap median 7.98 s, best 7.02 s | failed by pass: pass 0: 56 pass 1: 189 pass 2: 131 pass 3: 75 pass 4: 43
+19a it150: finished 0.4% crashed 89.6% timeout 10.0% | lap median 9.94 s, best 8.74 s | failed by pass: pass 0: 89 pass 1: 280 pass 2: 99 pass 3: 33 pass 4: 9
+19c it150: finished 4.5% crashed 95.5% timeout 0.0% | lap median 7.52 s, best 5.80 s | failed by pass: pass 0: 49 pass 1: 159 pass 2: 160 pass 3: 77 pass 4: 44
+19c it200: finished 5.5% crashed 94.5% timeout 0.0% | lap median 7.17 s, best 5.32 s | failed by pass: pass 0: 49 pass 1: 149 pass 2: 157 pass 3: 74 pass 4: 55
+19d it50: finished 7.0% crashed 92.8% timeout 0.2% | lap median 7.94 s, best 6.48 s | failed by pass: pass 0: 38 pass 1: 131 pass 2: 161 pass 3: 72 pass 4: 74
+19c it250: finished 7.0% crashed 93.0% timeout 0.0% | lap median 7.50 s, best 5.34 s | failed by pass: pass 0: 40 pass 1: 141 pass 2: 152 pass 3: 70 pass 4: 73
+19d it100: finished 10.5% crashed 88.5% timeout 1.0% | lap median 8.53 s, best 7.04 s | failed by pass: pass 0: 42 pass 1: 114 pass 2: 163 pass 3: 66 pass 4: 73
+19c it300: finished 9.2% crashed 90.6% timeout 0.2% | lap median 7.36 s, best 6.24 s | failed by pass: pass 0: 40 pass 1: 129 pass 2: 167 pass 3: 68 pass 4: 61
+19c it350: finished 9.0% crashed 90.8% timeout 0.2% | lap median 7.03 s, best 5.48 s | failed by pass: pass 0: 38 pass 1: 139 pass 2: 161 pass 3: 69 pass 4: 59
+20 it50: finished 16.0% crashed 83.6% timeout 0.4% | lap median 8.13 s, best 5.64 s | failed by pass: pass 0: 59 pass 1: 121 pass 2: 134 pass 3: 50 pass 4: 66
+21 it50: finished 6.8% crashed 92.4% timeout 0.8% | lap median 8.32 s, best 5.52 s | failed by pass: pass 0: 66 pass 1: 206 pass 2: 102 pass 3: 51 pass 4: 52
+20 it100: finished 22.3% crashed 77.7% timeout 0.0% | lap median 7.18 s, best 5.20 s | failed by pass: pass 0: 49 pass 1: 88 pass 2: 136 pass 3: 50 pass 4: 75
+21 it100: finished 18.0% crashed 81.6% timeout 0.4% | lap median 7.66 s, best 5.30 s | failed by pass: pass 0: 62 pass 1: 114 pass 2: 120 pass 3: 47 pass 4: 77
+20 it150: finished 34.8% crashed 65.2% timeout 0.0% | lap median 7.16 s, best 5.26 s | failed by pass: pass 0: 39 pass 1: 73 pass 2: 125 pass 3: 30 pass 4: 67
+20 it200: finished 35.7% crashed 64.3% timeout 0.0% | lap median 6.80 s, best 4.68 s | failed by pass: pass 0: 41 pass 1: 59 pass 2: 133 pass 3: 31 pass 4: 65
+22 it50: finished 6.8% crashed 90.4% timeout 2.7% | lap median 8.98 s, best 5.86 s | failed by pass: pass 0: 112 pass 1: 115 pass 2: 119 pass 3: 45 pass 4: 86
+20 it250: finished 40.2% crashed 59.8% timeout 0.0% | lap median 6.80 s, best 4.68 s | failed by pass: pass 0: 43 pass 1: 46 pass 2: 139 pass 3: 29 pass 4: 49
+22 it100: finished 19.1% crashed 80.3% timeout 0.6% | lap median 7.83 s, best 5.14 s | failed by pass: pass 0: 50 pass 1: 74 pass 2: 134 pass 3: 55 pass 4: 101
+20 it300: finished 40.4% crashed 59.6% timeout 0.0% | lap median 6.52 s, best 4.52 s | failed by pass: pass 0: 41 pass 1: 47 pass 2: 132 pass 3: 35 pass 4: 50
+22 it150: finished 25.8% crashed 73.8% timeout 0.4% | lap median 7.33 s, best 4.84 s | failed by pass: pass 0: 50 pass 1: 70 pass 2: 117 pass 3: 49 pass 4: 94
+20 it350: finished 44.5% crashed 55.5% timeout 0.0% | lap median 6.43 s, best 4.44 s | failed by pass: pass 0: 38 pass 1: 38 pass 2: 140 pass 3: 34 pass 4: 34
+22 it200: finished 33.2% crashed 66.6% timeout 0.2% | lap median 7.34 s, best 5.22 s | failed by pass: pass 0: 39 pass 1: 71 pass 2: 131 pass 3: 39 pass 4: 62
+20 it400: finished 45.5% crashed 54.5% timeout 0.0% | lap median 6.40 s, best 4.38 s | failed by pass: pass 0: 35 pass 1: 43 pass 2: 126 pass 3: 35 pass 4: 40
+22 it250: finished 29.9% crashed 70.1% timeout 0.0% | lap median 7.12 s, best 4.84 s | failed by pass: pass 0: 40 pass 1: 62 pass 2: 141 pass 3: 48 pass 4: 68
+20 it450: finished 45.7% crashed 54.3% timeout 0.0% | lap median 6.38 s, best 4.22 s | failed by pass: pass 0: 32 pass 1: 35 pass 2: 139 pass 3: 33 pass 4: 39
+22 it300: finished 38.3% crashed 61.7% timeout 0.0% | lap median 6.84 s, best 5.04 s | failed by pass: pass 0: 39 pass 1: 57 pass 2: 118 pass 3: 53 pass 4: 49
+20 it500: finished 48.2% crashed 51.8% timeout 0.0% | lap median 6.30 s, best 4.44 s | failed by pass: pass 0: 40 pass 1: 36 pass 2: 121 pass 3: 30 pass 4: 38
+22 it350: finished 40.8% crashed 58.8% timeout 0.4% | lap median 6.96 s, best 4.96 s | failed by pass: pass 0: 39 pass 1: 51 pass 2: 129 pass 3: 34 pass 4: 50
+20 it550: finished 47.7% crashed 52.3% timeout 0.0% | lap median 6.33 s, best 4.36 s | failed by pass: pass 0: 38 pass 1: 39 pass 2: 120 pass 3: 34 pass 4: 37
+22 it400: finished 41.4% crashed 58.6% timeout 0.0% | lap median 6.79 s, best 4.96 s | failed by pass: pass 0: 42 pass 1: 42 pass 2: 127 pass 3: 36 pass 4: 53
+20 final: finished 49.2% crashed 50.8% timeout 0.0% | lap median 6.30 s, best 4.38 s | failed by pass: pass 0: 36 pass 1: 35 pass 2: 122 pass 3: 30 pass 4: 37
+22 it450: finished 44.1% crashed 55.3% timeout 0.6% | lap median 6.64 s, best 4.76 s | failed by pass: pass 0: 36 pass 1: 45 pass 2: 132 pass 3: 30 pass 4: 43
+22 it500: finished 46.1% crashed 53.9% timeout 0.0% | lap median 6.57 s, best 4.94 s | failed by pass: pass 0: 35 pass 1: 40 pass 2: 129 pass 3: 30 pass 4: 42
+22 it550: finished 44.7% crashed 55.3% timeout 0.0% | lap median 6.58 s, best 4.70 s | failed by pass: pass 0: 36 pass 1: 43 pass 2: 137 pass 3: 29 pass 4: 38
+22 final: finished 48.8% crashed 51.2% timeout 0.0% | lap median 6.65 s, best 4.60 s | failed by pass: pass 0: 31 pass 1: 35 pass 2: 136 pass 3: 25 pass 4: 35
+24 it50: finished 0.0% crashed 99.4% timeout 0.6% | lap none | failed by pass: pass 0: 210 pass 1: 161 pass 2: 107 pass 3: 25 pass 4: 9
+24 it100: finished 4.9% crashed 93.2% timeout 2.0% | lap median 6.58 s, best 5.52 s | failed by pass: pass 0: 136 pass 1: 155 pass 2: 134 pass 3: 36 pass 4: 26
+24 it150: finished 4.9% crashed 93.9% timeout 1.2% | lap median 7.04 s, best 5.28 s | failed by pass: pass 0: 140 pass 1: 147 pass 2: 129 pass 3: 50 pass 4: 21
+25 it50: finished 2.5% crashed 93.6% timeout 3.9% | lap median 8.28 s, best 6.88 s | failed by pass: pass 0: 83 pass 1: 178 pass 2: 146 pass 3: 49 pass 4: 43
+25 it100: finished 13.9% crashed 84.6% timeout 1.6% | lap median 7.34 s, best 5.00 s | failed by pass: pass 0: 58 pass 1: 144 pass 2: 127 pass 3: 57 pass 4: 55
+25 it150: finished 19.3% crashed 80.7% timeout 0.0% | lap median 7.06 s, best 4.92 s | failed by pass: pass 0: 45 pass 1: 137 pass 2: 106 pass 3: 60 pass 4: 65
+# 2026-12-09 16:2x: evals from here on also fail courses that fly through a gate other than the target's pass (backwards or not the target); earlier lines did not (run 20 final would be ~43% instead of 49%).

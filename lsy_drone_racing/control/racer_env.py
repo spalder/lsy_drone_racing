@@ -27,8 +27,9 @@ observation of a new episode; info["valid"] is False for it and it must be maske
 
 Start states: a fraction air_start_frac of the episodes starts mid-air instead of on the ground.
 Mid-air starts are of two kinds:
-- route (1 - front_start_frac): a random leg of the nominal route (start -> gates in order), a
-  uniform point on it plus Gaussian noise (std air_start_sigma per axis), clipped to the arena.
+- route (1 - front_start_frac): a random leg of the world's nominal route (its ground start -> its
+  nominal gates in order), a uniform point on it plus Gaussian noise (std air_start_sigma per axis),
+  clipped to the arena. Each world has its own route, so random layouts (level 3) work too.
 - front (front_start_frac): 0.3-1.0 m in front of a random target gate on its axis (actual gate pose,
   pass direction respected) plus 0.05 m noise.
 The target gate is set to the end of the leg / the chosen gate. Candidates too close to gate frames
@@ -52,9 +53,13 @@ from lsy_drone_racing.control.racer_core import (
     C_OFFSET,
     C_SCALE,
     GATE_HALF_OPENING,
-    OBS_DIM,
     ActionMap,
+    _yaw_rotation,
     build_obs,
+    frame_yaw,
+    last_action_input,
+    obs_dim,
+    object_groups,
     quat2mat,
 )
 from lsy_drone_racing.envs.drone_race import VecDroneRaceEnv
@@ -100,6 +105,51 @@ def via_pending(data: EnvData, via_pass_dist: tuple[float, ...]) -> Array:
     return has_via & ~in_front_of(data.sim_data.states.pos[:, 0], gate, axis)
 
 
+def exit_phase(data: EnvData, exit_dist: float) -> tuple[Array, Array]:
+    """Whether each drone is still leaving the gate it passed last, and that gate's exit point.
+
+    Leaving: less than exit_dist past the passed gate's plane (and within 0.5 m of its center). The
+    exit point lies exit_dist behind the gate center along its pass direction.
+    """
+    n_pass = data.gate_sequence.shape[-1]
+    n = data.n_gates_passed.shape[0]
+    rows = jp.arange(n)
+    k = data.n_gates_passed[:, 0]
+    prev_idx = jp.clip(k - 1, 0, n_pass - 1)
+    gate_id = jp.broadcast_to(data.gate_sequence, (n, n_pass))[rows, prev_idx]
+    direction = jp.broadcast_to(data.gate_sequence_direction, (n, n_pass))[rows, prev_idx]
+    center = data.gates_pos[rows, gate_id]
+    axis = quat2mat(data.gates_quat[rows, gate_id])[..., 0] * direction[:, None]
+    rel = data.sim_data.states.pos[:, 0] - center
+    along = jp.sum(rel * axis, axis=-1)
+    lateral = jp.linalg.norm(rel - along[:, None] * axis, axis=-1)
+    leaving = (k >= 1) & (k < n_pass) & (along >= 0.0) & (along < exit_dist) & (lateral < 0.5)
+    return leaving, center + exit_dist * axis
+
+
+def illegal_crossing(prev: EnvData, data: EnvData) -> Array:
+    """Whether each drone flew through a gate opening (N,) in a way that is not the target's pass.
+
+    The only allowed crossing is the target gate in its pass direction (which the env counts as a
+    pass). Any gate crossed backwards and any other gate crossed at all is illegal. Same opening box
+    as the env's pass check (0.45 m), true gate poses.
+    """
+    n, n_gates = prev.gates_pos.shape[:2]
+    n_pass = prev.gate_sequence.shape[-1]
+    rows = jp.arange(n)
+    idx = jp.clip(prev.n_gates_passed[:, 0], 0, n_pass - 1)
+    target_id = jp.broadcast_to(prev.gate_sequence, (n, n_pass))[rows, idx]
+    target_rev = jp.broadcast_to(prev.gate_sequence_direction, (n, n_pass))[rows, idx] < 0
+    p_prev = prev.sim_data.states.pos[:, 0][:, None]
+    p = data.sim_data.states.pos[:, 0][:, None]
+    no = jp.zeros((n, n_gates), dtype=bool)
+    fwd = gate_passed(p, p_prev, prev.gates_pos, prev.gates_quat, no, (0.45, 0.45))
+    bwd = gate_passed(p, p_prev, prev.gates_pos, prev.gates_quat, ~no, (0.45, 0.45))
+    is_target = jp.arange(n_gates)[None] == target_id[:, None]
+    allowed = is_target & jp.where(target_rev[:, None], bwd, fwd)
+    return ((fwd | bwd) & ~allowed).any(-1)
+
+
 @partial(
     jax.jit,
     static_argnames=(
@@ -113,9 +163,11 @@ def via_pending(data: EnvData, via_pass_dist: tuple[float, ...]) -> Array:
         "wall_crash",
         "unrevealed_cap_step",
         "rate_coef",
-        "crash_penalty",
         "gate_bonus",
         "finish_bonus",
+        "exit_dist",
+        "ceiling",
+        "any_gate_crash",
     ),
 )
 def racer_reward(
@@ -135,6 +187,9 @@ def racer_reward(
     crash_penalty: float,
     gate_bonus: float,
     finish_bonus: float,
+    exit_dist: float = 0.0,
+    ceiling: float = 0.0,
+    any_gate_crash: bool = False,
 ) -> tuple[Array, dict[str, Array], Array]:
     """Reward, episode flags and the next via state for the transition prev -> data.
 
@@ -155,6 +210,10 @@ def racer_reward(
     via_dist = jp.asarray(via_pass_dist)[idx] if via_pass_dist else jp.zeros(idx.shape)
     via = gate - via_dist[:, None] * axis
     target = jp.where(via_todo[:, None], via, target)
+    leaving = jp.zeros(idx.shape, dtype=bool)
+    if exit_dist > 0:  # Right after a pass, progress first counts toward the passed gate's exit
+        leaving, exit_point = exit_phase(prev, exit_dist)
+        target = jp.where(leaving[:, None], exit_point, target)
     w = jp.array([1.0, 1.0, height_weight])
     d_prev = jp.sqrt(jp.sum(w * (target - p_prev) ** 2, axis=-1))
     progress = d_prev - jp.sqrt(jp.sum(w * (target - p) ** 2, axis=-1))
@@ -172,23 +231,30 @@ def racer_reward(
     after_finish = n_prev >= n_pass
     crashed = data.disabled_drones[:, 0] & ~after_finish & ~just_finished
     passed = (n_now > n_prev) & ~after_finish
+    # Rules only apply to real steps: on the auto-reset step the drone jumps to its new start
+    valid = ~prev.marked_for_reset
+    rule = valid & ~crashed & ~after_finish
     # Crossing the target gate's opening against the pass direction
     wrong_way = gate_passed(
         p[:, None], p_prev[:, None], gate[:, None], gate_quat[:, None], (direction > 0)[:, None],
         (0.45, 0.45),
     )[:, 0]
-    wrong_way = wrong_way & ~crashed & ~after_finish & wrong_way_crash
+    wrong_way = wrong_way & rule & wrong_way_crash
     # Invisible wall in the target gate's plane: getting from its approach side to its far side
     # without passing the gate counts as a crash. Back to front is allowed (gate 0 sits in gate 1's
     # plane, so every drone crosses it that way right after gate 0).
     behind_prev = jp.sum((p_prev - gate) * axis, axis=-1) >= 0
     behind_now = jp.sum((p - gate) * axis, axis=-1) >= 0
-    wall = ~behind_prev & behind_now & ~passed & ~crashed & ~after_finish & wall_crash
+    wall = ~behind_prev & behind_now & ~passed & rule & wall_crash
+    # Flying higher than the poles counts as a crash (ceiling > 0)
+    above = (p[:, 2] > ceiling) & (ceiling > 0) & rule & ~just_finished
+    # Through a gate that is not the target's pass (any gate backwards, any other gate at all)
+    illegal = illegal_crossing(prev, data) & rule & ~just_finished
+    illegal_crash = illegal & any_gate_crash
     reward = progress_coef * progress - rate_pen + gate_bonus * passed + via_bonus * via_reached
     reward = reward + finish_bonus * just_finished
-    reward = jp.where(crashed | wrong_way | wall, -crash_penalty, reward)
+    reward = jp.where(crashed | wrong_way | wall | above | illegal_crash, -crash_penalty, reward)
     reward = jp.where(after_finish, 0.0, reward)
-    valid = ~prev.marked_for_reset
     # New target (gate passed) or new episode (auto-reset): recompute; else keep until reached
     new_target = passed | ~valid
     via_todo = jp.where(new_target, via_pending(data, via_pass_dist), via_todo & ~via_reached)
@@ -202,11 +268,15 @@ def racer_reward(
         "via_reached": via_reached,
         "gates_passed": n_now,
         "progress": progress,
+        "leaving": leaving,
+        "ceiling": above,
+        "illegal": illegal,  # Detected even when it is not a crash (any_gate_crash off)
+        "illegal_crash": illegal_crash,
     }
     return reward, info, via_todo
 
 
-@partial(jax.jit, static_argnames=("stall_steps", "penalty"))
+@partial(jax.jit, static_argnames=("stall_steps",))
 def stall_cutoff(
     data: EnvData,
     since_pass: Array,
@@ -224,7 +294,7 @@ def stall_cutoff(
     reward.
     """
     since_pass = jp.where(~info["valid"] | info["passed"], 0, since_pass + 1)
-    rule_crash = info["wrong_way"] | info["wall"]
+    rule_crash = info["wrong_way"] | info["wall"] | info["ceiling"] | info["illegal_crash"]
     stalled = (since_pass >= stall_steps) & info["valid"] & ~terminated & (stall_steps > 0)
     stalled = stalled & ~rule_crash
     end = stalled | (rule_crash & ~terminated)
@@ -236,8 +306,53 @@ def stall_cutoff(
     return data, since_pass, reward, terminated | end, info | {"stalled": stalled}
 
 
+def privileged_obs_dim(n_gates: int, n_poles: int, n_pass: int) -> int:
+    """Number of privileged critic inputs (privileged_obs)."""
+    return (n_pass + 1) + 5 * n_gates + 2 * n_poles + 3
+
+
+def privileged_obs(
+    data: EnvData,
+    yaw: Array,
+    since_pass: Array,
+    crash_penalty: float,
+    stall_steps: int,
+    exit_dist: float,
+) -> Array:
+    """Critic-only inputs (asymmetric actor-critic), in the same frame as the policy inputs.
+
+    [pass one-hot (n_pass + 1), true gate centers (3 per gate) and pass-axis headings (2 per gate),
+     true pole positions (2 per pole), time since the last pass / stall_steps, leaving the passed
+     gate (exit phase), crash penalty / 30]. True poses are known before the drone reveals them;
+    the timer and the penalty let the value function see the hover cutoff and the penalty ramp.
+    """
+    n = data.n_gates_passed.shape[0]
+    n_pass = data.gate_sequence.shape[-1]
+    p = data.sim_data.states.pos[:, 0]
+    rot_z = _yaw_rotation(yaw)
+    stage = jax.nn.one_hot(jp.clip(data.n_gates_passed[:, 0], 0, n_pass), n_pass + 1)
+    gates = (data.gates_pos - p[:, None]) @ rot_z
+    heading = (quat2mat(data.gates_quat)[..., 0] @ rot_z)[..., :2]
+    heading = heading / jp.maximum(jp.linalg.norm(heading, axis=-1, keepdims=True), 1e-6)
+    poles = (data.obstacles_pos[..., :2] - p[:, None, :2]) @ rot_z[:, :2, :2]
+    timer = since_pass.astype(p.dtype) / (stall_steps if stall_steps > 0 else 250)
+    leaving = exit_phase(data, exit_dist)[0] if exit_dist > 0 else jp.zeros(n, dtype=bool)
+    flat = [x.reshape(n, -1) for x in (stage, gates, heading, poles)]
+    extra = [timer, leaving.astype(p.dtype), jp.full(n, crash_penalty / 30.0, p.dtype)]
+    return jp.concatenate([*flat, jp.stack(extra, -1)], -1)
+
+
 class RacerEnv(VecDroneRaceEnv):
-    """Vectorized race env taking network actions in [-1, 1]^3 and returning (N, 50) observations."""
+    """Vectorized race env taking network actions in [-1, 1]^3 and returning network observations.
+
+    nearest_poles selects the pole inputs (racer_core.build_obs): 0 = all poles in ID order.
+    gate_frame expresses observations and actions in the target-gate frame instead of world axes.
+    nearest_gates adds that many other gates (not target or next) as obstacles, nearest first.
+    frame_waypoint > 0 aims the gate frame's x at a point that far behind the target gate.
+    last_action adds the previous command to the observation (0 at the start of an episode).
+    exit_gate > 0 shows a virtual gate that far behind the last gate as the next gate on the last pass.
+    all_gates lists every gate as an obstacle (nearest first) instead of nearest_gates other gates.
+    """
 
     def __init__(
         self,
@@ -262,6 +377,24 @@ class RacerEnv(VecDroneRaceEnv):
         stall_penalty: float = 10.0,
         c_offset: float = C_OFFSET,
         c_scale: float = C_SCALE,
+        nearest_poles: int = 0,
+        gate_frame: bool = False,
+        nearest_gates: int = 0,
+        frame_waypoint: float = 0.0,
+        last_action: bool = False,
+        exit_gate: float = 0.0,
+        all_gates: bool = False,
+        prev_gate: bool = False,
+        body_rates: bool = False,
+        exit_dist: float = 0.0,
+        air_start_speed: float = 0.0,
+        privileged_critic: bool = False,
+        frame_blend: float = 0.0,
+        next_rel_target: bool = False,
+        id_gates: bool = False,
+        pass_onehot: bool = False,
+        ceiling: float = 0.0,
+        any_gate_crash: bool = False,
         **kwargs: object,
     ):
         """Create the race env in attitude mode. Remaining arguments go to VecDroneRaceEnv."""
@@ -269,13 +402,62 @@ class RacerEnv(VecDroneRaceEnv):
         self.air_start_frac = air_start_frac
         self.air_start_sigma = air_start_sigma
         self.front_start_frac = front_start_frac
+        self.air_start_speed = air_start_speed
+        self.ceiling = ceiling  # Mid-air starts stay 0.1 m below it
         super().__init__(*args, control_mode="attitude", **kwargs)
         action_map = ActionMap(self.sim.drone, self.sim.dynamics, c_offset, c_scale)
         self._action_map = jax.jit(action_map.__call__)
-        self._build_obs = jax.jit(build_obs)
+        self._build_obs = jax.jit(
+            partial(
+                build_obs,
+                nearest_poles=nearest_poles,
+                gate_frame=gate_frame,
+                nearest_gates=nearest_gates,
+                frame_waypoint=frame_waypoint,
+                exit_gate=exit_gate,
+                all_gates=all_gates,
+                prev_gate=prev_gate,
+                body_rates=body_rates,
+                frame_blend=frame_blend,
+                next_rel_target=next_rel_target,
+                id_gates=id_gates,
+                pass_onehot=pass_onehot,
+            )
+        )
+        # Yaw of the frame the last observation was built in; the next action is in that frame
+        self._frame_yaw = (
+            jax.jit(partial(frame_yaw, waypoint=frame_waypoint, blend=frame_blend))
+            if gate_frame
+            else None
+        )
+        self._yaw = None
+        # Previous command (last_action_input) per world, or None without the last-action input
+        self._last_act = jp.zeros((self.num_envs, 3)) if last_action else None
+        self._last_action_input = jax.jit(last_action_input)
+        n_gates = len(self.track.gates) if all_gates else nearest_gates
+        n_poles = nearest_poles or len(self.track.obstacles)
+        n_id = len(self.track.gates) if id_gates else 0
+        n_onehot = int(self.data.gate_sequence.shape[0]) + 1 if pass_onehot else 0
+        n_obs = obs_dim(n_poles, n_gates, last_action, prev_gate, body_rates, n_id, n_onehot)
+        # Per-object input blocks (ID gates, poles) for shared encoders in the policy
+        self.obs_groups = object_groups(n_poles, n_gates, prev_gate, n_id)
         # Hover cutoff: steps without a gate pass before the episode ends (0 disables it)
         stall_steps = int(round(stall_time * self.settings.freq))
-        self._stall = partial(stall_cutoff, stall_steps=stall_steps, penalty=stall_penalty)
+        self._stall = partial(stall_cutoff, stall_steps=stall_steps)
+        self._stall_steps = stall_steps
+        # Failure costs are runtime values so that training can ramp them (set_penalties)
+        self._crash_penalty, self._stall_penalty = float(crash_penalty), float(stall_penalty)
+        # Mid-air start legs (target passes) are drawn from these logits (set_leg_weights)
+        self._leg_logits = jp.zeros(int(self.data.gate_sequence.shape[0]))
+        self._exit_dist = float(exit_dist)
+        # Asymmetric actor-critic: the critic also gets privileged_obs (info["critic_obs"])
+        self._privileged = jax.jit(
+            partial(privileged_obs, stall_steps=stall_steps, exit_dist=float(exit_dist))
+        ) if privileged_critic else None
+        n_priv = privileged_obs_dim(
+            len(self.track.gates), len(self.track.obstacles), self.data.gate_sequence.shape[0]
+        )
+        self.critic_obs_dim = n_obs + (n_priv if privileged_critic else 0)
         self._since_pass = jp.zeros(self.num_envs, dtype=jp.int32)
         via_pass_dist = tuple(float(d) for d in via_pass_dist)
         self._via_pending = jax.jit(partial(via_pending, via_pass_dist=via_pass_dist))
@@ -292,24 +474,24 @@ class RacerEnv(VecDroneRaceEnv):
             wall_crash=wall_crash,
             unrevealed_cap_step=unrevealed_speed_cap / self.settings.freq,
             rate_coef=rate_coef,
-            crash_penalty=crash_penalty,
             gate_bonus=gate_bonus,
             finish_bonus=finish_bonus,
+            exit_dist=float(exit_dist),
+            ceiling=float(ceiling),
+            any_gate_crash=any_gate_crash,
         )
         self.single_action_space = spaces.Box(-1.0, 1.0, shape=(3,), dtype=np.float32)
         self.action_space = batch_space(self.single_action_space, self.num_envs)
-        self.single_observation_space = spaces.Box(-np.inf, np.inf, shape=(OBS_DIM,))
+        self.single_observation_space = spaces.Box(-np.inf, np.inf, shape=(n_obs,))
         self.observation_space = batch_space(self.single_observation_space, self.num_envs)
 
     def build_reset_fn(self):  # noqa: ANN201
-        """Wrap the race env reset with mid-air starts along the nominal route.
+        """Build the mid-air start function (self._air_start) and return the plain race env reset.
 
-        The step function auto-resets through this function as well.
+        Mid-air starts are applied by reset() and, for worlds the step function auto-reset, by
+        step(), so that the leg weights can change during training without recompiling.
         """
         base_reset = super().build_reset_fn()
-        start = jp.asarray(self.track.drones[0]["pos"], dtype=jp.float32)
-        route = jp.concatenate([start[None], self.data.nominal_gates_pos[0, self.data.gate_sequence]])
-        leg_a, leg_b, n_legs = route[:-1], route[1:], route.shape[0] - 1
         # Rotor speed whose thrust carries the nominal mass: rpm2thrust = [c0, c1, c2] in c0+c1*w+c2*w^2
         params = load_dynamics_params(self.sim.dynamics, self.sim.drone)
         c0, c1, c2 = (float(c) for c in params["rpm2thrust"])
@@ -318,6 +500,8 @@ class RacerEnv(VecDroneRaceEnv):
         frac, sigma, front_frac = self.air_start_frac, self.air_start_sigma, self.front_start_frac
         seq, seq_dir = self.data.gate_sequence, self.data.gate_sequence_direction
         low, high = jp.asarray(SPAWN_LOW), jp.asarray(SPAWN_HIGH)
+        if self.ceiling > 0:
+            high = high.at[2].set(min(float(SPAWN_HIGH[2]), self.ceiling - 0.1))
         n_candidates = 8
 
         def clear(pos: Array, data: EnvData) -> Array:
@@ -326,23 +510,30 @@ class RacerEnv(VecDroneRaceEnv):
             local = jp.einsum("ngji,nkgj->nkgi", rot, pos[:, :, None] - data.gates_pos[:, None])
             ring = jp.maximum(jp.abs(local[..., 1]), jp.abs(local[..., 2]))
             # Frame occupies 0.2 m (opening) to 0.36 m (outer edge) around the center, plus margin
-            in_frame = (jp.abs(local[..., 0]) < 0.12) & (ring > 0.12) & (ring < 0.48)
+            # Also not in an opening: the first step could cross it (pass or gate rule)
+            in_frame = (jp.abs(local[..., 0]) < 0.12) & (ring < 0.48)
             d_pole = jp.linalg.norm(pos[:, :, None, :2] - data.obstacles_pos[:, None, :, :2], axis=-1)
             return ~in_frame.any(-1) & (d_pole > 0.12).all(-1)
 
-        def air_start(data: EnvData, mask: Array) -> EnvData:
+        speed = self.air_start_speed
+
+        def air_start(data: EnvData, mask: Array, leg_logits: Array) -> EnvData:
             n = data.steps.shape[0]
-            keys = jax.random.split(data.sim_data.core.rng_key, 9)
-            key, k_air, k_leg, k_u, k_noise, k_front, k_fleg, k_fd, k_fnoise = keys
+            keys = jax.random.split(data.sim_data.core.rng_key, 10)
+            key, k_air, k_leg, k_u, k_noise, k_front, k_fleg, k_fd, k_fnoise, k_speed = keys
             rows = jp.arange(n)
             shape = (n, n_candidates)
-            # Route starts: point on a leg of the nominal route plus noise
-            leg = jax.random.randint(k_leg, shape, 0, n_legs)
+            # Route starts: point on a leg of the world's nominal route plus noise. The route runs
+            # from the world's ground start (just reset) through its nominal gates in pass order.
+            start = data.sim_data.states.pos[:, 0]
+            route = jp.concatenate([start[:, None], data.nominal_gates_pos[:, seq]], axis=1)
+            leg = jax.random.categorical(k_leg, leg_logits, shape=shape)
             u = jax.random.uniform(k_u, (*shape, 1))
-            cand = leg_a[leg] + u * (leg_b[leg] - leg_a[leg])
+            leg_a, leg_b = route[rows[:, None], leg], route[rows[:, None], leg + 1]
+            cand = leg_a + u * (leg_b - leg_a)
             cand = cand + sigma * jax.random.normal(k_noise, cand.shape)
             # Front starts: on the axis in front of the target gate (approach side of the pass)
-            fleg = jax.random.randint(k_fleg, shape, 0, n_legs)
+            fleg = jax.random.categorical(k_fleg, leg_logits, shape=shape)
             gid = seq[fleg]
             axis = quat2mat(data.gates_quat)[rows[:, None], gid][..., 0] * seq_dir[fleg][..., None]
             dist = jax.random.uniform(k_fd, (*shape, 1), minval=0.3, maxval=1.0)
@@ -357,10 +548,14 @@ class RacerEnv(VecDroneRaceEnv):
             # Worlds without any clear candidate keep their ground start
             air = mask & (jax.random.uniform(k_air, (n,)) < frac) & ok[rows, pick]
             a = air[:, None, None]
+            # Initial velocity toward the target gate, speed uniform in [0, air_start_speed]
+            to_gate = data.gates_pos[rows, seq[leg]] - pos[:, 0]
+            to_gate = to_gate / jp.maximum(jp.linalg.norm(to_gate, axis=-1, keepdims=True), 1e-6)
+            v0 = speed * jax.random.uniform(k_speed, (n, 1)) * to_gate
             states = data.sim_data.states
             states = states.replace(
                 pos=jp.where(a, pos, states.pos),
-                vel=jp.where(a, 0.0, states.vel),
+                vel=jp.where(a, v0[:, None], states.vel),
                 ang_vel=jp.where(a, 0.0, states.ang_vel),
                 rotor_vel=jp.where(a, hover_rotor, states.rotor_vel),
             )
@@ -378,30 +573,63 @@ class RacerEnv(VecDroneRaceEnv):
                 obstacles_visited=jp.where(a, d_obst < data.sensor_range, data.obstacles_visited),
             )
 
-        @jax.jit
-        def reset(
-            data: EnvData, seed: int | None = None, mask: Array | None = None
-        ) -> tuple[EnvData, tuple[dict[str, Array], dict]]:
-            data, _ = base_reset(data, seed, mask)
-            mask = jp.ones(data.steps.shape, dtype=bool) if mask is None else mask
-            data = air_start(data, mask)
-            return data, (race_obs(data), {})
+        self._air_start = jax.jit(air_start)
+        return base_reset
 
-        return reset
+    def set_penalties(self, crash: float, stall: float):
+        """Set the crash (also gate wall) and hover-cutoff penalties, e.g. for a training ramp."""
+        self._crash_penalty, self._stall_penalty = float(crash), float(stall)
+
+    def set_leg_weights(self, weights: Array):
+        """Set the probabilities of the target passes that mid-air starts begin at."""
+        self._leg_logits = jp.log(jp.asarray(weights, dtype=jp.float32) + 1e-8)
 
     def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[Array, dict]:
         """Reset all worlds and return network observations."""
         obs, info = super().reset(seed=seed, options=options)
+        if self.air_start_frac > 0:
+            all_worlds = jp.ones(self.num_envs, dtype=bool)
+            self.data = self._air_start(self.data, all_worlds, self._leg_logits)
+            obs = {k: v[:, 0] for k, v in race_obs(self.data).items()}
         self._via_todo = self._via_pending(self.data)
         self._since_pass = jp.zeros(self.num_envs, dtype=jp.int32)
-        return self._build_obs(obs), info
+        if self._last_act is not None:
+            self._last_act = jp.zeros((self.num_envs, 3))
+        x = self._observe(obs)
+        return x, self._with_critic_obs(dict(info), x)
 
     def step(self, action: Array) -> tuple[Array, Array, Array, Array, dict]:
         """Step all worlds with network actions (N, 3)."""
         prev = self.data
-        obs, _, terminated, truncated, _ = super().step(self._action_map(action))
-        reward, info, self._via_todo = self._reward(prev, self.data, self._via_todo)
-        self.data, self._since_pass, reward, terminated, info = self._stall(
-            self.data, self._since_pass, reward, terminated, info
+        cmd = self._action_map(action, self._yaw)
+        obs, _, terminated, truncated, _ = super().step(cmd)
+        reward, info, self._via_todo = self._reward(
+            prev, self.data, self._via_todo, crash_penalty=self._crash_penalty
         )
-        return self._build_obs(obs), reward, terminated, truncated, info
+        self.data, self._since_pass, reward, terminated, info = self._stall(
+            self.data, self._since_pass, reward, terminated, info, penalty=self._stall_penalty
+        )
+        if self.air_start_frac > 0:  # Worlds the step auto-reset (the junk step) start mid-air
+            self.data = self._air_start(self.data, prev.marked_for_reset, self._leg_logits)
+            obs = {k: v[:, 0] for k, v in race_obs(self.data).items()}
+        if self._last_act is not None:  # The auto-reset step starts a new episode: no last action
+            last = self._last_action_input(action, cmd)
+            self._last_act = jp.where(info["valid"][:, None], last, 0.0)
+        x = self._observe(obs)
+        return x, reward, terminated, truncated, self._with_critic_obs(info, x)
+
+    def _with_critic_obs(self, info: dict, x: Array) -> dict:
+        """Add the critic input (policy input + privileged_obs) as info["critic_obs"]."""
+        if self._privileged is None:
+            return info
+        yaw = self._yaw if self._yaw is not None else jp.zeros(self.num_envs)
+        extra = self._privileged(self.data, yaw, self._since_pass, self._crash_penalty)
+        return info | {"critic_obs": jp.concatenate([x, extra], -1)}
+
+    def _observe(self, obs: dict[str, Array]) -> Array:
+        """Network observations from race observations; remembers the frame for the next action."""
+        if self._frame_yaw is not None:
+            self._yaw = self._frame_yaw(obs)
+        if self._last_act is not None:
+            return self._build_obs(obs, last_act=self._last_act)
+        return self._build_obs(obs)

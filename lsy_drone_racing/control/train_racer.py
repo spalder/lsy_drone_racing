@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import dataclasses
 import random
+import shutil
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,6 +44,7 @@ class Args:
     seed: int = 42
     config: str = "level2_racer_train.toml"
     resume: str | None = None  # Run dir whose checkpoint.pt (weights, sigma, obs statistics) to continue
+    continue_run: str | None = None  # Interrupted run dir to finish in place, with its own settings
     note: str = ""  # Short description of the run, written to note.md in the run dir
     run_dir: str = "runs/racer"
 
@@ -69,6 +71,34 @@ class Args:
     logstd_init: tuple[float, float, float] = (-1.0, -1.5, -1.5)
     sigma_scale: float = 1.0  # On resume, multiply the action noise std by this (low-noise fine-tune)
     obs_clip: float = 5.0
+    # Pole inputs: 0 = all poles in ID order (runs up to 18), k = the k nearest poles, nearest first
+    nearest_poles: int = 0
+    # Observations and roll/pitch actions in the target-gate frame (x through the gate, z up)
+    gate_frame: bool = False
+    # Other gates (not target or next) as obstacle inputs: the k nearest, nearest first (0: none)
+    nearest_gates: int = 0
+    # With gate_frame: > 0 aims the frame's x from the drone at a point this far (m) behind the
+    # target gate; 0 uses the gate's pass direction
+    frame_waypoint: float = 0.0
+    last_action: bool = False  # Previous command as input (turned into the gate frame if used)
+    # Last pass: next-gate input is a virtual gate this far (m) behind the last gate (0: repeat it)
+    exit_gate: float = 0.0
+    all_gates: bool = False  # Obstacle gates: every gate nearest first (replaces nearest_gates)
+    prev_gate: bool = False  # Input block for the gate passed last (fixed slot)
+    body_rates: bool = False  # Body-frame angular velocity as input
+    privileged_critic: bool = False  # Critic also gets privileged inputs (racer_env.privileged_obs)
+    sigma_max: tuple[float, ...] = ()  # Cap on the action noise std per action (empty: none)
+    frame_blend: float = 0.0  # Gate frame turns from the passed gate to the target over this (m)
+    next_rel_target: bool = False  # Next gate corners relative to the target's corners
+    id_gates: bool = False  # Every gate in a fixed input slot by ID
+    pass_onehot: bool = False  # Which pass is flown (one-hot) as input
+    # Policy: one shared encoder per object group (ID gates, poles), codes kept in slot order
+    shared_encoders: bool = False
+    enc_hidden: int = 64
+    enc_out: int = 32
+    ceiling: float = 0.0  # Flying higher than this (m, e.g. the pole tops) counts as a crash
+    # Flying through any gate except as the target's pass (backwards, or not the target) is a crash
+    any_gate_crash: bool = False
 
     # Reward. progress_coef = 5 restores the paper's ratio of progress to the other terms for
     # this slower drone (progress per step ~0.02 here vs ~0.2 in the paper).
@@ -105,8 +135,19 @@ class Args:
     # Hover cutoff: episodes without a gate pass for stall_time s end with -stall_penalty
     stall_time: float = 0.0  # 0 disables the cutoff
     stall_penalty: float = 10.0
+    # Penalty ramp: with penalty_start > 0, crash and hover penalties grow linearly from
+    # penalty_start to crash_penalty / stall_penalty over the iterations in penalty_ramp
+    penalty_start: float = 0.0
+    penalty_ramp: tuple[int, int] = (100, 250)
+    # Right after a gate pass, progress counts toward a point this far behind it until the drone is
+    # that far past the gate's plane (0: off)
+    exit_dist: float = 0.0
+    air_start_speed: float = 0.0  # Mid-air starts move toward the target gate at U(0, this) m/s
+    # Fraction of the mid-air start legs drawn by recent failure rate per pass (rest uniform)
+    failure_starts: float = 0.0
 
     checkpoint_every: int = 10
+    snapshot_every: int = 50  # Also keep the actor export of every n-th iteration as actor_it<n>.npz
 
     # Filled at runtime
     batch_size: int = 0
@@ -161,6 +202,24 @@ def make_env(args: Args) -> JaxToTorch:
         stall_penalty=args.stall_penalty,
         c_offset=args.c_offset,
         c_scale=args.c_scale,
+        nearest_poles=args.nearest_poles,
+        gate_frame=args.gate_frame,
+        nearest_gates=args.nearest_gates,
+        frame_waypoint=args.frame_waypoint,
+        last_action=args.last_action,
+        exit_gate=args.exit_gate,
+        all_gates=args.all_gates,
+        prev_gate=args.prev_gate,
+        body_rates=args.body_rates,
+        exit_dist=args.exit_dist,
+        air_start_speed=args.air_start_speed,
+        privileged_critic=args.privileged_critic,
+        frame_blend=args.frame_blend,
+        next_rel_target=args.next_rel_target,
+        id_gates=args.id_gates,
+        pass_onehot=args.pass_onehot,
+        ceiling=args.ceiling,
+        any_gate_crash=args.any_gate_crash,
     )
     return JaxToTorch(env, torch.device("cpu"))
 
@@ -216,27 +275,114 @@ def layer_init(layer: nn.Linear, std: float = np.sqrt(2), bias_const: float = 0.
     return layer
 
 
-class Agent(nn.Module):
-    """Separate actor and critic MLPs with tanh activations."""
+class StructuredActor(nn.Module):
+    """Policy with shared per-object encoders.
 
-    def __init__(self, obs_dim: int, act_dim: int, hidden: int, logstd_init: tuple[float, ...]):
-        """Build the networks. The small final actor layer makes the initial policy output ~0."""
+    groups: (start, size, count) input blocks of identical objects (racer_core.object_groups). Each
+    object of a group goes through the group's encoder (same weights for all of them); the codes
+    replace the object inputs, in slot order, after the remaining inputs. Then a 2-layer MLP.
+    """
+
+    def __init__(
+        self,
+        obs_dim: int,
+        act_dim: int,
+        hidden: int,
+        groups: list[tuple[int, int, int]],
+        enc_hidden: int,
+        enc_out: int,
+    ):
+        """Build the encoders and the MLP; the small last layer makes the initial output ~0."""
         super().__init__()
-        self.critic = nn.Sequential(
-            layer_init(nn.Linear(obs_dim, hidden)),
-            nn.Tanh(),
-            layer_init(nn.Linear(hidden, hidden)),
-            nn.Tanh(),
-            layer_init(nn.Linear(hidden, 1), std=1.0),
+        self.groups = [tuple(int(v) for v in g) for g in groups]
+        in_objects = set()
+        for start, size, count in self.groups:
+            in_objects |= set(range(start, start + size * count))
+        self.register_buffer(
+            "rest_idx", torch.tensor([i for i in range(obs_dim) if i not in in_objects])
         )
-        self.actor_mean = nn.Sequential(
-            layer_init(nn.Linear(obs_dim, hidden)),
+        self.encoders = nn.ModuleList(
+            nn.Sequential(
+                layer_init(nn.Linear(size, enc_hidden)),
+                nn.Tanh(),
+                layer_init(nn.Linear(enc_hidden, enc_out)),
+                nn.Tanh(),
+            )
+            for _, size, _ in self.groups
+        )
+        n_in = len(self.rest_idx) + sum(count * enc_out for _, _, count in self.groups)
+        self.mlp = nn.Sequential(
+            layer_init(nn.Linear(n_in, hidden)),
             nn.Tanh(),
             layer_init(nn.Linear(hidden, hidden)),
             nn.Tanh(),
             layer_init(nn.Linear(hidden, act_dim), std=0.01),
             nn.Tanh(),
         )
+
+    def forward(self, x: Tensor) -> Tensor:
+        """Action means (B, act_dim) from normalized inputs (B, obs_dim)."""
+        parts = [x[:, self.rest_idx]]
+        for (start, size, count), encoder in zip(self.groups, self.encoders):
+            objects = x[:, start : start + size * count].reshape(-1, count, size)
+            parts.append(encoder(objects).reshape(x.shape[0], -1))
+        return self.mlp(torch.cat(parts, -1))
+
+
+def tie_statistics(rms: RunningMeanStd, groups: list[tuple[int, int, int]]):
+    """Give every object slot of a group the same normalization (pooled over the slots).
+
+    A shared encoder must see every object scaled the same way.
+    """
+    for start, size, count in groups:
+        sl = slice(start, start + size * count)
+        mean, var = rms.mean[sl].view(count, size), rms.var[sl].view(count, size)
+        pooled_mean = mean.mean(0)
+        pooled_var = (var + mean**2).mean(0) - pooled_mean**2
+        rms.mean[sl] = pooled_mean.repeat(count)
+        rms.var[sl] = pooled_var.repeat(count)
+
+
+class Agent(nn.Module):
+    """Separate actor and critic MLPs with tanh activations."""
+
+    def __init__(
+        self,
+        obs_dim: int,
+        act_dim: int,
+        hidden: int,
+        logstd_init: tuple[float, ...],
+        critic_dim: int | None = None,
+        groups: list[tuple[int, int, int]] | None = None,
+        enc_hidden: int = 64,
+        enc_out: int = 32,
+    ):
+        """Build the networks. The small final actor layer makes the initial policy output ~0.
+
+        critic_dim: input size of the critic if it differs from the actor's (privileged critic).
+        groups: object input blocks for a StructuredActor with shared encoders (None: plain MLP).
+        """
+        super().__init__()
+        self.critic = nn.Sequential(
+            layer_init(nn.Linear(critic_dim or obs_dim, hidden)),
+            nn.Tanh(),
+            layer_init(nn.Linear(hidden, hidden)),
+            nn.Tanh(),
+            layer_init(nn.Linear(hidden, 1), std=1.0),
+        )
+        if groups:
+            self.actor_mean = StructuredActor(
+                obs_dim, act_dim, hidden, groups, enc_hidden, enc_out
+            )
+        else:
+            self.actor_mean = nn.Sequential(
+                layer_init(nn.Linear(obs_dim, hidden)),
+                nn.Tanh(),
+                layer_init(nn.Linear(hidden, hidden)),
+                nn.Tanh(),
+                layer_init(nn.Linear(hidden, act_dim), std=0.01),
+                nn.Tanh(),
+            )
         self.actor_logstd = nn.Parameter(torch.tensor([logstd_init], dtype=torch.float32))
 
     def get_value(self, x: Tensor) -> Tensor:
@@ -244,31 +390,72 @@ class Agent(nn.Module):
         return self.critic(x)
 
     def get_action_and_value(
-        self, x: Tensor, action: Tensor | None = None, deterministic: bool = False
+        self,
+        x: Tensor,
+        action: Tensor | None = None,
+        deterministic: bool = False,
+        cx: Tensor | None = None,
     ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-        """Sample (or evaluate) actions; return action, log-prob, entropy and value."""
+        """Sample (or evaluate) actions; return action, log-prob, entropy and value.
+
+        cx is the critic input when it differs from the actor input (privileged critic).
+        """
         action_mean = self.actor_mean(x)
         probs = Normal(action_mean, torch.exp(self.actor_logstd.expand_as(action_mean)))
         if action is None:
             action = action_mean if deterministic else probs.sample()
-        return action, probs.log_prob(action).sum(1), probs.entropy().sum(1), self.critic(x)
+        value = self.critic(x if cx is None else cx)
+        return action, probs.log_prob(action).sum(1), probs.entropy().sum(1), value
 
 
-def save_checkpoint(path: Path, agent: Agent, obs_rms: RunningMeanStd, args: Args):
+def save_checkpoint(
+    path: Path,
+    agent: Agent,
+    obs_rms: RunningMeanStd,
+    args: Args,
+    iteration: int,
+    critic_rms: RunningMeanStd | None = None,
+):
     """Save the torch checkpoint and the numpy actor export used for deployment."""
+    critic_stats = {}
+    if critic_rms is not None:
+        critic_stats = {
+            "critic_obs_mean": critic_rms.mean,
+            "critic_obs_var": critic_rms.var,
+            "critic_obs_count": critic_rms.count,
+        }
     torch.save(
         {
             "agent": agent.state_dict(),
             "obs_mean": obs_rms.mean,
             "obs_var": obs_rms.var,
             "obs_count": obs_rms.count,
+            **critic_stats,
             "args": dataclasses.asdict(args),
+            "actor_groups": getattr(agent.actor_mean, "groups", None),
+            "iteration": iteration,
         },
         path / "checkpoint.pt",
     )
-    layers = [m for m in agent.actor_mean if isinstance(m, nn.Linear)]
+    actor = agent.actor_mean
+    structure = {}
+    if isinstance(actor, StructuredActor):  # Encoders and layout for racer_core.actor_forward
+        for g, encoder in enumerate(actor.encoders):
+            enc_layers = [m for m in encoder if isinstance(m, nn.Linear)]
+            for j, layer in enumerate(enc_layers):
+                structure[f"enc{g}_W{j}"] = layer.weight.detach().numpy()
+                structure[f"enc{g}_b{j}"] = layer.bias.detach().numpy()
+        structure |= {
+            "group_start": np.array([g[0] for g in actor.groups], dtype=np.int32),
+            "group_size": np.array([g[1] for g in actor.groups], dtype=np.int32),
+            "group_count": np.array([g[2] for g in actor.groups], dtype=np.int32),
+            "rest_idx": actor.rest_idx.numpy().astype(np.int32),
+        }
+        actor = actor.mlp
+    layers = [m for m in actor if isinstance(m, nn.Linear)]
     np.savez(
         path / "actor.npz",
+        **structure,
         **{f"W{i}": layer.weight.detach().numpy() for i, layer in enumerate(layers)},
         **{f"b{i}": layer.bias.detach().numpy() for i, layer in enumerate(layers)},
         obs_mean=obs_rms.mean.numpy().astype(np.float32),
@@ -276,6 +463,19 @@ def save_checkpoint(path: Path, agent: Agent, obs_rms: RunningMeanStd, args: Arg
         obs_clip=np.float32(obs_rms.clip),
         c_offset=np.float32(args.c_offset),
         c_scale=np.float32(args.c_scale),
+        nearest_poles=np.int32(args.nearest_poles),
+        gate_frame=np.bool_(args.gate_frame),
+        nearest_gates=np.int32(args.nearest_gates),
+        frame_waypoint=np.float32(args.frame_waypoint),
+        last_action=np.bool_(args.last_action),
+        exit_gate=np.float32(args.exit_gate),
+        all_gates=np.bool_(args.all_gates),
+        prev_gate=np.bool_(args.prev_gate),
+        body_rates=np.bool_(args.body_rates),
+        frame_blend=np.float32(args.frame_blend),
+        next_rel_target=np.bool_(args.next_rel_target),
+        id_gates=np.bool_(args.id_gates),
+        pass_onehot=np.bool_(args.pass_onehot),
     )
 
 
@@ -296,10 +496,31 @@ def write_note(run_path: Path, args: Args, overrides: dict[str, Any]):
 def train(**kwargs: Any) -> Path:
     """Train the racer with PPO. Keyword arguments override fields of Args."""
     args = Args.create(**kwargs)
-    set_seeds(args.seed)
-    run_path = ROOT / args.run_dir / time.strftime("%Y%m%d-%H%M%S")
-    run_path.mkdir(parents=True, exist_ok=True)
-    write_note(run_path, args, kwargs)
+    start_it, fields = 0, None
+    if args.continue_run:
+        # Continue an interrupted run in place with its own settings, from its last checkpoint. The
+        # optimizer state is not saved, so Adam restarts its moment estimates.
+        run_path = ROOT / args.continue_run
+        ck = torch.load(run_path / "checkpoint.pt", weights_only=False)
+        saved = {k: v for k, v in ck["args"].items() if k not in ("batch_size", "num_iterations")}
+        # Settings given on the command line override the run's own (e.g. a new rule)
+        changed = {k: v for k, v in kwargs.items() if k != "continue_run"}
+        args = Args.create(**{**saved, **changed, "continue_run": args.continue_run})
+        lines = (run_path / "progress.csv").read_text().splitlines(keepends=True)
+        # Older checkpoints don't store their iteration: the last multiple of checkpoint_every
+        n_rows = len(lines) - 1
+        start_it = ck.get("iteration", n_rows // args.checkpoint_every * args.checkpoint_every)
+        (run_path / "progress.csv").write_text("".join(lines[: start_it + 1]))
+        fields = lines[0].strip().split(",")
+        with open(run_path / "note.md", "a") as f:
+            new = ", ".join(f"{k}={v}" for k, v in changed.items())
+            f.write(f"- Continued: {time.strftime('%Y-%m-%d %H:%M')} from iteration {start_it}"
+                    + (f", changed: {new}" if new else "") + "\n")
+    else:
+        run_path = ROOT / args.run_dir / time.strftime("%Y%m%d-%H%M%S")
+        run_path.mkdir(parents=True, exist_ok=True)
+        write_note(run_path, args, kwargs)
+    set_seeds(args.seed + start_it)
     print(f"Run dir: {run_path}")
     print(f"{args.num_iterations} iterations of {args.batch_size} samples")
 
@@ -307,13 +528,27 @@ def train(**kwargs: Any) -> Path:
     obs_dim = envs.single_observation_space.shape[0]
     act_dim = envs.single_action_space.shape[0]
     dt = 1.0 / load_config(ROOT / "config" / args.config).env.freq
-    agent = Agent(obs_dim, act_dim, args.hidden, args.logstd_init)
+    privileged = args.privileged_critic
+    critic_dim = envs.unwrapped.critic_obs_dim if privileged else obs_dim
+    groups = envs.unwrapped.obs_groups if args.shared_encoders else None
+    agent = Agent(
+        obs_dim, act_dim, args.hidden, args.logstd_init, critic_dim, groups, args.enc_hidden,
+        args.enc_out,
+    )
     optimizer = optim.AdamW(agent.parameters(), lr=args.learning_rate, eps=1e-5)
     obs_rms = RunningMeanStd(obs_dim, args.obs_clip)
-    if args.resume:
-        ck = torch.load(ROOT / args.resume / "checkpoint.pt", weights_only=False)
+    critic_rms = RunningMeanStd(critic_dim, args.obs_clip) if privileged else None
+    if args.continue_run or args.resume:
+        if args.resume and not args.continue_run:
+            ck = torch.load(ROOT / args.resume / "checkpoint.pt", weights_only=False)
         agent.load_state_dict(ck["agent"])
         obs_rms.mean, obs_rms.var, obs_rms.count = ck["obs_mean"], ck["obs_var"], ck["obs_count"]
+        if critic_rms is not None and "critic_obs_mean" in ck:
+            critic_rms.mean, critic_rms.var = ck["critic_obs_mean"], ck["critic_obs_var"]
+            critic_rms.count = ck["critic_obs_count"]
+    if args.continue_run:
+        print(f"Continuing from iteration {start_it}")
+    elif args.resume:
         if args.sigma_scale != 1.0:
             with torch.no_grad():
                 agent.actor_logstd += float(np.log(args.sigma_scale))
@@ -325,6 +560,8 @@ def train(**kwargs: Any) -> Path:
     T, N = args.num_steps, args.num_envs
     obs = torch.zeros((T, N, obs_dim))  # normalized with the statistics of this rollout
     raw_obs = torch.zeros((T, N, obs_dim))
+    cobs = torch.zeros((T, N, critic_dim)) if privileged else None  # Critic inputs, normalized
+    raw_cobs = torch.zeros((T, N, critic_dim)) if privileged else None
     actions = torch.zeros((T, N, act_dim))
     logprobs = torch.zeros((T, N))
     rewards = torch.zeros((T, N))
@@ -333,36 +570,56 @@ def train(**kwargs: Any) -> Path:
     valids = torch.zeros((T, N), dtype=torch.bool)
     values = torch.zeros((T, N))
 
-    next_obs, _ = envs.reset(seed=args.seed)
+    next_obs, reset_info = envs.reset(seed=args.seed + start_it)
+    next_cobs = reset_info["critic_obs"] if privileged else None
+    # Failure-weighted mid-air starts: smoothed failure rate per target pass
+    n_pass = int(envs.unwrapped.data.gate_sequence.shape[0])
+    fail_ema = np.full(n_pass, 0.5)
+    log_sigma_max = torch.log(torch.tensor([args.sigma_max])) if args.sigma_max else None
     ep_len = torch.zeros(N)
     n_start, ground = episode_start(envs)  # Start gate index and ground/mid-air of each episode
     reported = torch.zeros(N, dtype=torch.bool)  # Timeouts are reported on two consecutive steps
-    log_file = open(run_path / "progress.csv", "w", newline="")
-    log_writer = None
-    global_step = 0
+    log_file = open(run_path / "progress.csv", "a" if fields else "w", newline="")
+    # Continued runs keep their columns; columns added since are left out of their progress.csv
+    log_writer = csv.DictWriter(log_file, fieldnames=fields, extrasaction="ignore") if fields else None
+    global_step = start_it * args.batch_size
     train_start = time.time()
 
-    for iteration in range(1, args.num_iterations + 1):
+    for iteration in range(start_it + 1, args.num_iterations + 1):
         iter_start = time.time()
         if args.anneal_lr:
             optimizer.param_groups[0]["lr"] = (
                 1.0 - (iteration - 1.0) / args.num_iterations
             ) * args.learning_rate
 
+        penalty = args.crash_penalty
+        if args.penalty_start > 0:  # Ramp crash and hover penalties (from scratch: no hover trap)
+            r0, r1 = args.penalty_ramp
+            frac = float(np.clip((iteration - r0) / max(r1 - r0, 1), 0.0, 1.0))
+            penalty = args.penalty_start + frac * (args.crash_penalty - args.penalty_start)
+            stall = args.penalty_start + frac * (args.stall_penalty - args.penalty_start)
+            envs.unwrapped.set_penalties(penalty, stall)
+        attempts, failures = np.zeros(n_pass), np.zeros(n_pass)
         ep_gates, ep_lens, lap_times = [], [], []
-        n_finish = n_crash = n_stall = n_wrong = n_wall = n_via = 0
+        n_finish = n_crash = n_stall = n_wrong = n_wall = n_via = n_ceiling = n_illegal = 0
         n_trunc = n_ground = n_ground_finish = 0
         for step in range(T):
             global_step += N
             raw_obs[step] = next_obs
             obs[step] = obs_rms(next_obs)
+            if privileged:
+                raw_cobs[step] = next_cobs
+                cobs[step] = critic_rms(next_cobs)
             with torch.no_grad():
-                action, logprob, _, value = agent.get_action_and_value(obs[step])
+                action, logprob, _, value = agent.get_action_and_value(
+                    obs[step], cx=cobs[step] if privileged else None
+                )
             values[step] = value.flatten()
             actions[step] = action
             logprobs[step] = logprob
 
             next_obs, reward, term, trunc, info = envs.step(action)
+            next_cobs = info["critic_obs"] if privileged else None
             valid = info["valid"].bool()
             rewards[step] = reward
             terms[step] = term.float()
@@ -377,6 +634,11 @@ def train(**kwargs: Any) -> Path:
             ended = valid & (term.bool() | trunc.bool()) & ~reported
             reported |= ended
             ep_gates += (info["gates_passed"] - n_start)[ended].tolist()
+            # Per-pass attempts and failures (an episode fails at the pass it was flying to)
+            for s0, e in zip(n_start[ended].tolist(), info["gates_passed"][ended].tolist()):
+                attempts[s0 : min(e, n_pass - 1) + 1] += 1
+                if e < n_pass:
+                    failures[e] += 1
             ep_lens += (ep_len[ended] * dt).tolist()
             n_finish += int(finished.sum())
             n_ground_finish += int((finished & ground).sum())
@@ -386,6 +648,8 @@ def train(**kwargs: Any) -> Path:
             n_wrong += int(info["wrong_way"].sum())
             n_via += int(info["via_reached"].sum())
             n_wall += int(info["wall"].sum())
+            n_ceiling += int(info["ceiling"].sum())
+            n_illegal += int(info["illegal"].sum())
             n_trunc += int((ended & trunc.bool() & ~term.bool()).sum())
             if (~valid).any():  # The junk step starts a new episode
                 new = ~valid
@@ -396,8 +660,18 @@ def train(**kwargs: Any) -> Path:
 
         # GAE. Terminations cut the value, truncations only cut the advantage chain. Junk steps
         # always follow a termination or truncation, so they never leak into valid advantages.
+        if args.failure_starts > 0:  # Start more mid-air episodes at the passes that fail most
+            rate = failures / np.maximum(attempts, 1)
+            fail_ema = np.where(attempts > 0, 0.9 * fail_ema + 0.1 * rate, fail_ema)
+            weights = (1 - args.failure_starts) / n_pass + args.failure_starts * fail_ema / max(
+                fail_ema.sum(), 1e-6
+            )
+            envs.unwrapped.set_leg_weights(weights)
+
         with torch.no_grad():
-            next_value = agent.get_value(obs_rms(next_obs)).flatten()
+            next_value = agent.get_value(
+                critic_rms(next_cobs) if privileged else obs_rms(next_obs)
+            ).flatten()
             advantages = torch.zeros_like(rewards)
             lastgaelam = torch.zeros(N)
             for t in reversed(range(T)):
@@ -410,6 +684,7 @@ def train(**kwargs: Any) -> Path:
 
         mask = valids.reshape(-1)
         b_obs = obs.reshape(-1, obs_dim)[mask]
+        b_cobs = cobs.reshape(-1, critic_dim)[mask] if privileged else None
         b_logprobs = logprobs.reshape(-1)[mask]
         b_actions = actions.reshape(-1, act_dim)[mask]
         b_advantages = advantages.reshape(-1)[mask]
@@ -424,7 +699,7 @@ def train(**kwargs: Any) -> Path:
             for start in range(0, n_valid - minibatch_size + 1, minibatch_size):
                 mb = b_inds[start : start + minibatch_size]
                 _, newlogprob, entropy, newvalue = agent.get_action_and_value(
-                    b_obs[mb], b_actions[mb]
+                    b_obs[mb], b_actions[mb], cx=b_cobs[mb] if privileged else None
                 )
                 logratio = newlogprob - b_logprobs[mb]
                 ratio = logratio.exp()
@@ -457,11 +732,18 @@ def train(**kwargs: Any) -> Path:
                 loss.backward()
                 nn.utils.clip_grad_norm_(agent.parameters(), args.max_grad_norm)
                 optimizer.step()
+                if log_sigma_max is not None:  # Keep the exploration noise below the cap
+                    with torch.no_grad():
+                        agent.actor_logstd.clamp_(max=log_sigma_max)
             if args.target_kl is not None and approx_kl > args.target_kl:
                 break
 
         # Statistics for the next rollout, from the real states of this one
         obs_rms.update(raw_obs.reshape(-1, obs_dim)[mask])
+        if groups:
+            tie_statistics(obs_rms, groups)
+        if privileged:
+            critic_rms.update(raw_cobs.reshape(-1, critic_dim)[mask])
 
         y_pred, y_true = b_values.numpy(), b_returns.numpy()
         var_y = np.var(y_true)
@@ -482,6 +764,8 @@ def train(**kwargs: Any) -> Path:
             "wrong_way_rate": n_wrong / max(n_eps, 1),
             "via_per_episode": n_via / max(n_eps, 1),
             "wall_rate": n_wall / max(n_eps, 1),
+            "ceiling_rate": n_ceiling / max(n_eps, 1),
+            "illegal_rate": n_illegal / max(n_eps, 1),
             "trunc_rate": n_trunc / max(n_eps, 1),
             "ep_len_s": float(np.mean(ep_lens)) if n_eps else np.nan,
             "lap_s": float(np.mean(lap_times)) if lap_times else np.nan,
@@ -496,6 +780,8 @@ def train(**kwargs: Any) -> Path:
             "sigma_roll": sigma[1],
             "sigma_pitch": sigma[2],
             "valid_frac": n_valid / mask.numel(),
+            "penalty": penalty,
+            **{f"fail_p{k}": float(fail_ema[k]) for k in range(n_pass)},
             "sps": int(args.batch_size / (time.time() - iter_start)),
         }
         if log_writer is None:
@@ -508,16 +794,20 @@ def train(**kwargs: Any) -> Path:
             f"gates {row['gates_mean']:.2f} (max {row['gates_max']}) fin {row['finish_rate']:.2f} "
             f"lap {row['ground_finish_rate']:.2f} in {row['lap_s']:.2f}s "
             f"crash {row['crash_rate']:.2f} wall {row['wall_rate']:.2f} "
-            f"stall {row['stall_rate']:.2f} ep {row['ep_len_s']:.1f}s | "
+            f"high {row['ceiling_rate']:.2f} illegal {row['illegal_rate']:.2f} "
+            f"stall {row['stall_rate']:.2f} pen {row['penalty']:.0f} ep {row['ep_len_s']:.1f}s | "
             f"r/step {row['reward_per_step']:.4f} vl {row['v_loss']:.3f} kl {row['approx_kl']:.4f} "
             f"ev {row['explained_var']:.2f} sig {sigma[0]:.2f}/{sigma[1]:.2f}/{sigma[2]:.2f} | "
             f"{row['sps']} sps",
             flush=True,
         )
         if iteration % args.checkpoint_every == 0 or iteration == args.num_iterations:
-            save_checkpoint(run_path, agent, obs_rms, args)
+            save_checkpoint(run_path, agent, obs_rms, args, iteration, critic_rms)
+            if iteration % args.snapshot_every == 0:
+                shutil.copy(run_path / "actor.npz", run_path / f"actor_it{iteration}.npz")
 
-    print(f"Trained {global_step} steps in {(time.time() - train_start) / 60:.1f} min")
+    n_trained = global_step - start_it * args.batch_size
+    print(f"Trained {n_trained} steps in {(time.time() - train_start) / 60:.1f} min")
     log_file.close()
     envs.close()
     return run_path

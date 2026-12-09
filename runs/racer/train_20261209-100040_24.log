@@ -1,0 +1,197 @@
+/home/spalder/Work/lsy_drone_racing/.pixi/envs/tests/lib/python3.13/site-packages/jax/_src/core.py:692: RuntimeWarning: overflow encountered in cast
+  c_arg = dtypes.canonicalize_value(arg)
+/home/spalder/Work/lsy_drone_racing/lsy_drone_racing/control/train_racer.py:216: UserWarning: The given NumPy array is not writable, and PyTorch does not support non-writable tensors. This means writing to this tensor will result in undefined behavior. You may want to copy the array to protect its data or make it writable before converting it to a tensor. This type of warning will be suppressed for the rest of this program. (Triggered internally at /pytorch/torch/csrc/utils/tensor_numpy.cpp:203.)
+  n0 = torch.as_tensor(np.asarray(data.n_gates_passed[:, 0]))
+/home/spalder/Work/lsy_drone_racing/.pixi/envs/tests/lib/python3.13/site-packages/jax/_src/core.py:692: RuntimeWarning: overflow encountered in cast
+  c_arg = dtypes.canonicalize_value(arg)
+Run dir: /home/spalder/Work/lsy_drone_racing/runs/racer/20261209-100041
+572 iterations of 262144 samples
+it    1/572 step    0.3M | gates 0.26 (max 1) fin 0.11 lap 0.00 in nans crash 0.84 wall 0.07 stall 0.00 pen 10 ep 0.6s | r/step -0.0031 vl 6.500 kl 0.0038 ev 0.01 sig 0.37/0.22/0.22 | 3460 sps
+it    2/572 step    0.5M | gates 0.29 (max 1) fin 0.04 lap 0.00 in nans crash 0.86 wall 0.11 stall 0.00 pen 10 ep 1.3s | r/step -0.0937 vl 5.356 kl 0.0037 ev 0.13 sig 0.37/0.22/0.22 | 3690 sps
+it    3/572 step    0.8M | gates 0.28 (max 1) fin 0.05 lap 0.00 in nans crash 0.83 wall 0.13 stall 0.00 pen 10 ep 1.5s | r/step -0.0856 vl 4.989 kl 0.0049 ev 0.17 sig 0.37/0.22/0.22 | 1661 sps
+it    4/572 step    1.0M | gates 0.25 (max 1) fin 0.05 lap 0.00 in nans crash 0.75 wall 0.14 stall 0.08 pen 10 ep 1.9s | r/step -0.0818 vl 4.616 kl 0.0043 ev 0.21 sig 0.37/0.22/0.22 | 3433 sps
+it    5/572 step    1.3M | gates 0.27 (max 1) fin 0.05 lap 0.00 in nans crash 0.72 wall 0.18 stall 0.06 pen 10 ep 1.8s | r/step -0.0692 vl 4.401 kl 0.0049 ev 0.23 sig 0.37/0.22/0.22 | 3516 sps
+it    6/572 step    1.6M | gates 0.26 (max 1) fin 0.05 lap 0.00 in nans crash 0.67 wall 0.21 stall 0.08 pen 10 ep 1.9s | r/step -0.0600 vl 4.053 kl 0.0052 ev 0.27 sig 0.36/0.22/0.21 | 3551 sps
+it    7/572 step    1.8M | gates 0.27 (max 1) fin 0.05 lap 0.00 in nans crash 0.63 wall 0.26 stall 0.08 pen 10 ep 2.0s | r/step -0.0535 vl 3.859 kl 0.0053 ev 0.29 sig 0.36/0.22/0.21 | 3491 sps
+it    8/572 step    2.1M | gates 0.27 (max 1) fin 0.05 lap 0.00 in nans crash 0.60 wall 0.30 stall 0.07 pen 10 ep 2.0s | r/step -0.0466 vl 3.541 kl 0.0042 ev 0.33 sig 0.36/0.22/0.21 | 3425 sps
+it    9/572 step    2.4M | gates 0.26 (max 2) fin 0.05 lap 0.00 in nans crash 0.58 wall 0.32 stall 0.07 pen 10 ep 2.0s | r/step -0.0400 vl 3.877 kl 0.0035 ev 0.35 sig 0.36/0.21/0.21 | 3361 sps
+it   10/572 step    2.6M | gates 0.30 (max 1) fin 0.06 lap 0.00 in nans crash 0.58 wall 0.31 stall 0.05 pen 10 ep 1.9s | r/step -0.0347 vl 4.126 kl 0.0053 ev 0.38 sig 0.36/0.21/0.21 | 5692 sps
+it   11/572 step    2.9M | gates 0.31 (max 2) fin 0.06 lap 0.00 in nans crash 0.57 wall 0.34 stall 0.05 pen 10 ep 1.9s | r/step -0.0294 vl 3.965 kl 0.0049 ev 0.41 sig 0.35/0.21/0.21 | 5205 sps
+it   12/572 step    3.1M | gates 0.32 (max 2) fin 0.06 lap 0.00 in nans crash 0.59 wall 0.34 stall 0.03 pen 10 ep 1.8s | r/step -0.0264 vl 4.068 kl 0.0047 ev 0.43 sig 0.35/0.21/0.20 | 4688 sps
+it   13/572 step    3.4M | gates 0.34 (max 2) fin 0.06 lap 0.00 in nans crash 0.59 wall 0.35 stall 0.03 pen 10 ep 1.7s | r/step -0.0261 vl 4.334 kl 0.0039 ev 0.45 sig 0.35/0.21/0.20 | 5563 sps
+it   14/572 step    3.7M | gates 0.32 (max 2) fin 0.05 lap 0.00 in nans crash 0.62 wall 0.32 stall 0.02 pen 10 ep 1.6s | r/step -0.0220 vl 4.233 kl 0.0044 ev 0.46 sig 0.35/0.21/0.20 | 5596 sps
+it   15/572 step    3.9M | gates 0.35 (max 2) fin 0.05 lap 0.00 in nans crash 0.63 wall 0.31 stall 0.02 pen 10 ep 1.6s | r/step -0.0176 vl 4.294 kl 0.0044 ev 0.47 sig 0.35/0.20/0.20 | 6520 sps
+it   16/572 step    4.2M | gates 0.36 (max 3) fin 0.06 lap 0.00 in nans crash 0.64 wall 0.30 stall 0.02 pen 10 ep 1.5s | r/step -0.0129 vl 4.569 kl 0.0044 ev 0.49 sig 0.34/0.20/0.20 | 5929 sps
+it   17/572 step    4.5M | gates 0.37 (max 2) fin 0.06 lap 0.00 in nans crash 0.66 wall 0.28 stall 0.02 pen 10 ep 1.5s | r/step -0.0091 vl 4.628 kl 0.0037 ev 0.50 sig 0.34/0.20/0.20 | 5511 sps
+it   18/572 step    4.7M | gates 0.37 (max 2) fin 0.06 lap 0.00 in nans crash 0.67 wall 0.27 stall 0.01 pen 10 ep 1.4s | r/step -0.0030 vl 4.748 kl 0.0047 ev 0.50 sig 0.34/0.20/0.19 | 5377 sps
+it   19/572 step    5.0M | gates 0.39 (max 3) fin 0.07 lap 0.00 in nans crash 0.68 wall 0.25 stall 0.02 pen 10 ep 1.5s | r/step -0.0014 vl 4.450 kl 0.0051 ev 0.53 sig 0.34/0.20/0.19 | 5375 sps
+it   20/572 step    5.2M | gates 0.40 (max 4) fin 0.07 lap 0.00 in nans crash 0.69 wall 0.24 stall 0.01 pen 10 ep 1.4s | r/step 0.0046 vl 4.481 kl 0.0039 ev 0.54 sig 0.34/0.20/0.19 | 5402 sps
+it   21/572 step    5.5M | gates 0.40 (max 4) fin 0.07 lap 0.00 in nans crash 0.71 wall 0.22 stall 0.02 pen 10 ep 1.4s | r/step 0.0073 vl 4.541 kl 0.0050 ev 0.56 sig 0.34/0.19/0.19 | 5354 sps
+it   22/572 step    5.8M | gates 0.42 (max 3) fin 0.07 lap 0.00 in nans crash 0.71 wall 0.22 stall 0.02 pen 10 ep 1.5s | r/step 0.0115 vl 4.272 kl 0.0048 ev 0.58 sig 0.33/0.19/0.19 | 5371 sps
+it   23/572 step    6.0M | gates 0.45 (max 3) fin 0.08 lap 0.00 in nans crash 0.73 wall 0.20 stall 0.01 pen 10 ep 1.4s | r/step 0.0229 vl 4.716 kl 0.0052 ev 0.57 sig 0.33/0.19/0.19 | 5401 sps
+it   24/572 step    6.3M | gates 0.45 (max 2) fin 0.07 lap 0.00 in nans crash 0.74 wall 0.19 stall 0.02 pen 10 ep 1.4s | r/step 0.0191 vl 4.691 kl 0.0055 ev 0.57 sig 0.33/0.19/0.19 | 5413 sps
+it   25/572 step    6.6M | gates 0.46 (max 3) fin 0.07 lap 0.00 in nans crash 0.78 wall 0.16 stall 0.01 pen 10 ep 1.4s | r/step 0.0311 vl 4.742 kl 0.0047 ev 0.59 sig 0.33/0.19/0.18 | 5531 sps
+it   26/572 step    6.8M | gates 0.48 (max 3) fin 0.07 lap 0.00 in nans crash 0.77 wall 0.15 stall 0.02 pen 10 ep 1.4s | r/step 0.0328 vl 4.789 kl 0.0047 ev 0.59 sig 0.33/0.19/0.18 | 5337 sps
+it   27/572 step    7.1M | gates 0.50 (max 3) fin 0.08 lap 0.00 in nans crash 0.78 wall 0.14 stall 0.01 pen 10 ep 1.4s | r/step 0.0389 vl 4.755 kl 0.0057 ev 0.61 sig 0.33/0.19/0.18 | 5468 sps
+it   28/572 step    7.3M | gates 0.52 (max 3) fin 0.08 lap 0.00 in nans crash 0.79 wall 0.13 stall 0.02 pen 10 ep 1.5s | r/step 0.0453 vl 4.998 kl 0.0048 ev 0.60 sig 0.33/0.18/0.18 | 5448 sps
+it   29/572 step    7.6M | gates 0.53 (max 4) fin 0.09 lap 0.00 in nans crash 0.79 wall 0.12 stall 0.01 pen 10 ep 1.4s | r/step 0.0556 vl 5.312 kl 0.0049 ev 0.60 sig 0.33/0.18/0.18 | 5442 sps
+it   30/572 step    7.9M | gates 0.57 (max 3) fin 0.08 lap 0.00 in nans crash 0.80 wall 0.12 stall 0.01 pen 10 ep 1.5s | r/step 0.0524 vl 4.936 kl 0.0047 ev 0.62 sig 0.33/0.18/0.18 | 5576 sps
+it   31/572 step    8.1M | gates 0.57 (max 3) fin 0.09 lap 0.00 in nans crash 0.80 wall 0.11 stall 0.02 pen 10 ep 1.5s | r/step 0.0612 vl 5.268 kl 0.0055 ev 0.61 sig 0.33/0.18/0.18 | 5375 sps
+it   32/572 step    8.4M | gates 0.59 (max 3) fin 0.09 lap 0.00 in nans crash 0.81 wall 0.11 stall 0.01 pen 10 ep 1.5s | r/step 0.0631 vl 5.158 kl 0.0050 ev 0.62 sig 0.32/0.18/0.17 | 5375 sps
+it   33/572 step    8.7M | gates 0.62 (max 4) fin 0.10 lap 0.00 in nans crash 0.81 wall 0.09 stall 0.02 pen 10 ep 1.5s | r/step 0.0760 vl 5.473 kl 0.0065 ev 0.61 sig 0.32/0.18/0.17 | 5300 sps
+it   34/572 step    8.9M | gates 0.64 (max 5) fin 0.09 lap 0.00 in nans crash 0.80 wall 0.10 stall 0.02 pen 10 ep 1.6s | r/step 0.0699 vl 5.209 kl 0.0053 ev 0.63 sig 0.32/0.18/0.17 | 5407 sps
+it   35/572 step    9.2M | gates 0.62 (max 4) fin 0.08 lap 0.00 in nans crash 0.82 wall 0.09 stall 0.02 pen 10 ep 1.5s | r/step 0.0682 vl 5.394 kl 0.0052 ev 0.63 sig 0.32/0.18/0.17 | 5593 sps
+it   36/572 step    9.4M | gates 0.66 (max 4) fin 0.10 lap 0.00 in nans crash 0.82 wall 0.08 stall 0.02 pen 10 ep 1.6s | r/step 0.0791 vl 5.408 kl 0.0050 ev 0.64 sig 0.32/0.17/0.17 | 5389 sps
+it   37/572 step    9.7M | gates 0.67 (max 4) fin 0.11 lap 0.00 in nans crash 0.80 wall 0.09 stall 0.02 pen 10 ep 1.6s | r/step 0.0843 vl 5.514 kl 0.0058 ev 0.64 sig 0.31/0.17/0.17 | 432 sps
+it   38/572 step   10.0M | gates 0.71 (max 4) fin 0.10 lap 0.00 in nans crash 0.81 wall 0.08 stall 0.02 pen 10 ep 1.6s | r/step 0.0881 vl 5.580 kl 0.0061 ev 0.64 sig 0.31/0.17/0.17 | 5477 sps
+it   39/572 step   10.2M | gates 0.71 (max 4) fin 0.11 lap 0.00 in nans crash 0.82 wall 0.08 stall 0.02 pen 10 ep 1.6s | r/step 0.0926 vl 5.734 kl 0.0056 ev 0.63 sig 0.31/0.17/0.17 | 6780 sps
+it   40/572 step   10.5M | gates 0.72 (max 4) fin 0.10 lap 0.00 in nans crash 0.83 wall 0.08 stall 0.02 pen 10 ep 1.7s | r/step 0.0926 vl 5.838 kl 0.0051 ev 0.63 sig 0.31/0.17/0.17 | 5648 sps
+it   41/572 step   10.7M | gates 0.73 (max 5) fin 0.11 lap 0.00 in 7.87s crash 0.82 wall 0.08 stall 0.02 pen 10 ep 1.6s | r/step 0.0972 vl 5.610 kl 0.0046 ev 0.64 sig 0.31/0.17/0.16 | 7552 sps
+it   42/572 step   11.0M | gates 0.79 (max 4) fin 0.11 lap 0.00 in nans crash 0.81 wall 0.07 stall 0.02 pen 10 ep 1.7s | r/step 0.0987 vl 5.846 kl 0.0051 ev 0.64 sig 0.30/0.17/0.16 | 6339 sps
+it   43/572 step   11.3M | gates 0.78 (max 4) fin 0.12 lap 0.00 in nans crash 0.80 wall 0.07 stall 0.02 pen 10 ep 1.7s | r/step 0.1027 vl 5.845 kl 0.0036 ev 0.65 sig 0.30/0.17/0.16 | 6370 sps
+it   44/572 step   11.5M | gates 0.75 (max 5) fin 0.10 lap 0.00 in nans crash 0.82 wall 0.07 stall 0.03 pen 10 ep 1.7s | r/step 0.1000 vl 5.974 kl 0.0049 ev 0.65 sig 0.30/0.16/0.16 | 6611 sps
+it   45/572 step   11.8M | gates 0.78 (max 5) fin 0.11 lap 0.00 in 8.44s crash 0.81 wall 0.07 stall 0.02 pen 10 ep 1.7s | r/step 0.1016 vl 5.649 kl 0.0051 ev 0.66 sig 0.30/0.16/0.16 | 6251 sps
+it   46/572 step   12.1M | gates 0.79 (max 4) fin 0.11 lap 0.00 in nans crash 0.82 wall 0.06 stall 0.02 pen 10 ep 1.7s | r/step 0.1038 vl 5.972 kl 0.0054 ev 0.65 sig 0.30/0.16/0.16 | 6681 sps
+it   47/572 step   12.3M | gates 0.80 (max 5) fin 0.12 lap 0.00 in nans crash 0.80 wall 0.08 stall 0.02 pen 10 ep 1.7s | r/step 0.1060 vl 5.796 kl 0.0049 ev 0.66 sig 0.30/0.16/0.16 | 6771 sps
+it   48/572 step   12.6M | gates 0.83 (max 5) fin 0.12 lap 0.00 in nans crash 0.80 wall 0.08 stall 0.02 pen 10 ep 1.8s | r/step 0.1072 vl 6.191 kl 0.0056 ev 0.64 sig 0.30/0.16/0.16 | 6510 sps
+it   49/572 step   12.8M | gates 0.82 (max 5) fin 0.13 lap 0.00 in 7.96s crash 0.80 wall 0.07 stall 0.02 pen 10 ep 1.7s | r/step 0.1154 vl 6.043 kl 0.0057 ev 0.64 sig 0.30/0.16/0.16 | 6556 sps
+it   50/572 step   13.1M | gates 0.86 (max 4) fin 0.13 lap 0.00 in nans crash 0.80 wall 0.06 stall 0.02 pen 10 ep 1.8s | r/step 0.1174 vl 6.115 kl 0.0044 ev 0.65 sig 0.29/0.16/0.16 | 6549 sps
+it   51/572 step   13.4M | gates 0.86 (max 5) fin 0.13 lap 0.00 in 7.23s crash 0.80 wall 0.07 stall 0.02 pen 10 ep 1.8s | r/step 0.1167 vl 6.177 kl 0.0054 ev 0.66 sig 0.29/0.16/0.16 | 6548 sps
+it   52/572 step   13.6M | gates 0.86 (max 5) fin 0.13 lap 0.00 in 7.32s crash 0.80 wall 0.07 stall 0.02 pen 10 ep 1.8s | r/step 0.1163 vl 5.877 kl 0.0065 ev 0.67 sig 0.29/0.15/0.16 | 2049 sps
+it   53/572 step   13.9M | gates 0.85 (max 5) fin 0.14 lap 0.00 in nans crash 0.81 wall 0.06 stall 0.02 pen 10 ep 1.7s | r/step 0.1253 vl 6.225 kl 0.0046 ev 0.65 sig 0.29/0.15/0.15 | 3425 sps
+it   54/572 step   14.2M | gates 0.91 (max 5) fin 0.14 lap 0.00 in 8.27s crash 0.80 wall 0.06 stall 0.02 pen 10 ep 1.8s | r/step 0.1246 vl 6.118 kl 0.0070 ev 0.65 sig 0.29/0.15/0.15 | 6672 sps
+it   55/572 step   14.4M | gates 0.91 (max 5) fin 0.14 lap 0.00 in nans crash 0.79 wall 0.06 stall 0.02 pen 10 ep 1.8s | r/step 0.1278 vl 6.113 kl 0.0059 ev 0.66 sig 0.29/0.15/0.15 | 6536 sps
+it   56/572 step   14.7M | gates 0.91 (max 5) fin 0.13 lap 0.01 in 7.36s crash 0.80 wall 0.07 stall 0.02 pen 10 ep 1.8s | r/step 0.1262 vl 6.227 kl 0.0045 ev 0.65 sig 0.29/0.15/0.15 | 6244 sps
+it   57/572 step   14.9M | gates 0.92 (max 5) fin 0.15 lap 0.01 in 6.92s crash 0.78 wall 0.06 stall 0.02 pen 10 ep 1.8s | r/step 0.1334 vl 6.531 kl 0.0064 ev 0.64 sig 0.28/0.15/0.15 | 5975 sps
+it   58/572 step   15.2M | gates 0.93 (max 5) fin 0.15 lap 0.00 in 7.46s crash 0.78 wall 0.07 stall 0.02 pen 10 ep 1.8s | r/step 0.1334 vl 6.380 kl 0.0064 ev 0.65 sig 0.28/0.15/0.15 | 6573 sps
+it   59/572 step   15.5M | gates 0.96 (max 5) fin 0.15 lap 0.00 in 8.36s crash 0.78 wall 0.07 stall 0.02 pen 10 ep 1.8s | r/step 0.1390 vl 6.501 kl 0.0049 ev 0.66 sig 0.28/0.15/0.15 | 6592 sps
+it   60/572 step   15.7M | gates 0.98 (max 5) fin 0.15 lap 0.01 in 6.91s crash 0.78 wall 0.07 stall 0.02 pen 10 ep 1.9s | r/step 0.1353 vl 6.398 kl 0.0054 ev 0.66 sig 0.28/0.14/0.15 | 6695 sps
+it   61/572 step   16.0M | gates 0.97 (max 5) fin 0.15 lap 0.01 in 7.12s crash 0.78 wall 0.06 stall 0.02 pen 10 ep 1.8s | r/step 0.1396 vl 6.767 kl 0.0056 ev 0.65 sig 0.28/0.14/0.15 | 7099 sps
+it   62/572 step   16.3M | gates 0.98 (max 5) fin 0.17 lap 0.01 in 7.79s crash 0.77 wall 0.06 stall 0.02 pen 10 ep 1.8s | r/step 0.1486 vl 6.833 kl 0.0077 ev 0.65 sig 0.28/0.14/0.14 | 6553 sps
+it   63/572 step   16.5M | gates 1.00 (max 5) fin 0.16 lap 0.01 in 7.47s crash 0.78 wall 0.06 stall 0.02 pen 10 ep 1.8s | r/step 0.1425 vl 6.802 kl 0.0053 ev 0.65 sig 0.27/0.14/0.14 | 6638 sps
+it   64/572 step   16.8M | gates 0.99 (max 5) fin 0.16 lap 0.01 in 7.35s crash 0.77 wall 0.06 stall 0.02 pen 10 ep 1.8s | r/step 0.1470 vl 6.802 kl 0.0056 ev 0.65 sig 0.27/0.14/0.14 | 6568 sps
+it   65/572 step   17.0M | gates 1.02 (max 5) fin 0.18 lap 0.01 in 7.91s crash 0.75 wall 0.07 stall 0.02 pen 10 ep 1.8s | r/step 0.1515 vl 6.670 kl 0.0054 ev 0.66 sig 0.27/0.14/0.14 | 6669 sps
+it   66/572 step   17.3M | gates 1.02 (max 5) fin 0.18 lap 0.00 in 7.46s crash 0.75 wall 0.07 stall 0.02 pen 10 ep 1.8s | r/step 0.1585 vl 7.072 kl 0.0048 ev 0.64 sig 0.27/0.14/0.14 | 6175 sps
+it   67/572 step   17.6M | gates 1.05 (max 5) fin 0.18 lap 0.02 in 7.71s crash 0.76 wall 0.06 stall 0.02 pen 10 ep 1.9s | r/step 0.1586 vl 6.890 kl 0.0053 ev 0.65 sig 0.27/0.14/0.14 | 7331 sps
+it   68/572 step   17.8M | gates 1.10 (max 5) fin 0.18 lap 0.02 in 7.02s crash 0.75 wall 0.07 stall 0.02 pen 10 ep 1.9s | r/step 0.1647 vl 7.082 kl 0.0046 ev 0.64 sig 0.27/0.14/0.14 | 6723 sps
+it   69/572 step   18.1M | gates 1.10 (max 5) fin 0.20 lap 0.01 in 7.31s crash 0.74 wall 0.06 stall 0.01 pen 10 ep 1.9s | r/step 0.1667 vl 7.295 kl 0.0055 ev 0.64 sig 0.27/0.13/0.14 | 6857 sps
+it   70/572 step   18.4M | gates 1.11 (max 5) fin 0.20 lap 0.01 in 7.67s crash 0.74 wall 0.06 stall 0.01 pen 10 ep 1.9s | r/step 0.1673 vl 7.338 kl 0.0051 ev 0.64 sig 0.27/0.13/0.14 | 6368 sps
+it   71/572 step   18.6M | gates 1.07 (max 5) fin 0.19 lap 0.02 in 7.59s crash 0.74 wall 0.07 stall 0.02 pen 10 ep 1.8s | r/step 0.1659 vl 7.155 kl 0.0075 ev 0.64 sig 0.27/0.13/0.14 | 6811 sps
+it   72/572 step   18.9M | gates 1.12 (max 5) fin 0.20 lap 0.02 in 7.29s crash 0.74 wall 0.07 stall 0.02 pen 10 ep 1.9s | r/step 0.1680 vl 7.354 kl 0.0058 ev 0.64 sig 0.27/0.13/0.14 | 6416 sps
+it   73/572 step   19.1M | gates 1.09 (max 5) fin 0.19 lap 0.01 in 7.49s crash 0.74 wall 0.07 stall 0.02 pen 10 ep 1.9s | r/step 0.1689 vl 7.200 kl 0.0050 ev 0.65 sig 0.26/0.13/0.14 | 6549 sps
+it   74/572 step   19.4M | gates 1.10 (max 5) fin 0.20 lap 0.02 in 7.07s crash 0.73 wall 0.07 stall 0.02 pen 10 ep 1.9s | r/step 0.1689 vl 7.233 kl 0.0058 ev 0.65 sig 0.26/0.13/0.14 | 6936 sps
+it   75/572 step   19.7M | gates 1.06 (max 5) fin 0.18 lap 0.01 in 7.33s crash 0.76 wall 0.06 stall 0.02 pen 10 ep 1.9s | r/step 0.1659 vl 7.137 kl 0.0046 ev 0.65 sig 0.26/0.13/0.13 | 6504 sps
+it   76/572 step   19.9M | gates 1.13 (max 5) fin 0.20 lap 0.02 in 6.99s crash 0.73 wall 0.07 stall 0.02 pen 10 ep 1.9s | r/step 0.1736 vl 7.039 kl 0.0057 ev 0.66 sig 0.26/0.13/0.13 | 6521 sps
+it   77/572 step   20.2M | gates 1.12 (max 5) fin 0.20 lap 0.01 in 7.13s crash 0.74 wall 0.06 stall 0.01 pen 10 ep 1.9s | r/step 0.1724 vl 7.439 kl 0.0080 ev 0.65 sig 0.26/0.13/0.13 | 6452 sps
+it   78/572 step   20.4M | gates 1.13 (max 5) fin 0.20 lap 0.02 in 7.30s crash 0.73 wall 0.07 stall 0.02 pen 10 ep 1.9s | r/step 0.1763 vl 7.463 kl 0.0053 ev 0.66 sig 0.26/0.12/0.13 | 6595 sps
+it   79/572 step   20.7M | gates 1.16 (max 5) fin 0.21 lap 0.02 in 7.26s crash 0.72 wall 0.07 stall 0.02 pen 10 ep 1.9s | r/step 0.1773 vl 7.496 kl 0.0049 ev 0.65 sig 0.26/0.12/0.13 | 7072 sps
+it   80/572 step   21.0M | gates 1.18 (max 5) fin 0.19 lap 0.02 in 7.70s crash 0.73 wall 0.07 stall 0.02 pen 10 ep 2.0s | r/step 0.1735 vl 7.302 kl 0.0065 ev 0.66 sig 0.26/0.12/0.13 | 6557 sps
+it   81/572 step   21.2M | gates 1.18 (max 5) fin 0.21 lap 0.02 in 7.25s crash 0.72 wall 0.07 stall 0.02 pen 10 ep 2.0s | r/step 0.1777 vl 7.188 kl 0.0049 ev 0.67 sig 0.26/0.12/0.13 | 6769 sps
+it   82/572 step   21.5M | gates 1.18 (max 5) fin 0.20 lap 0.03 in 7.12s crash 0.73 wall 0.07 stall 0.02 pen 10 ep 2.0s | r/step 0.1734 vl 7.280 kl 0.0053 ev 0.66 sig 0.26/0.12/0.13 | 6674 sps
+it   83/572 step   21.8M | gates 1.14 (max 5) fin 0.21 lap 0.03 in 7.44s crash 0.72 wall 0.07 stall 0.02 pen 10 ep 1.9s | r/step 0.1745 vl 7.437 kl 0.0060 ev 0.66 sig 0.25/0.12/0.13 | 6565 sps
+it   84/572 step   22.0M | gates 1.18 (max 5) fin 0.21 lap 0.02 in 7.03s crash 0.72 wall 0.07 stall 0.02 pen 10 ep 2.0s | r/step 0.1781 vl 7.079 kl 0.0050 ev 0.68 sig 0.25/0.12/0.13 | 6303 sps
+it   85/572 step   22.3M | gates 1.15 (max 5) fin 0.20 lap 0.01 in 7.22s crash 0.74 wall 0.06 stall 0.02 pen 10 ep 1.9s | r/step 0.1775 vl 7.596 kl 0.0056 ev 0.66 sig 0.25/0.12/0.13 | 6544 sps
+it   86/572 step   22.5M | gates 1.22 (max 5) fin 0.22 lap 0.04 in 7.30s crash 0.71 wall 0.07 stall 0.02 pen 10 ep 2.0s | r/step 0.1854 vl 7.261 kl 0.0049 ev 0.67 sig 0.25/0.12/0.13 | 7178 sps
+it   87/572 step   22.8M | gates 1.17 (max 5) fin 0.21 lap 0.02 in 7.16s crash 0.72 wall 0.07 stall 0.02 pen 10 ep 1.9s | r/step 0.1811 vl 7.422 kl 0.0083 ev 0.67 sig 0.25/0.12/0.13 | 6042 sps
+it   88/572 step   23.1M | gates 1.21 (max 5) fin 0.22 lap 0.05 in 7.07s crash 0.71 wall 0.07 stall 0.02 pen 10 ep 2.0s | r/step 0.1858 vl 7.184 kl 0.0053 ev 0.69 sig 0.25/0.12/0.12 | 5365 sps
+it   89/572 step   23.3M | gates 1.21 (max 5) fin 0.22 lap 0.04 in 7.23s crash 0.72 wall 0.06 stall 0.02 pen 10 ep 2.0s | r/step 0.1863 vl 7.571 kl 0.0057 ev 0.66 sig 0.25/0.12/0.12 | 6313 sps
+it   90/572 step   23.6M | gates 1.21 (max 5) fin 0.22 lap 0.03 in 7.21s crash 0.70 wall 0.08 stall 0.01 pen 10 ep 1.9s | r/step 0.1887 vl 7.411 kl 0.0047 ev 0.67 sig 0.25/0.12/0.12 | 6310 sps
+it   91/572 step   23.9M | gates 1.21 (max 5) fin 0.22 lap 0.05 in 7.09s crash 0.71 wall 0.07 stall 0.02 pen 10 ep 2.0s | r/step 0.1838 vl 7.645 kl 0.0057 ev 0.68 sig 0.25/0.12/0.12 | 6386 sps
+it   92/572 step   24.1M | gates 1.22 (max 5) fin 0.23 lap 0.04 in 7.08s crash 0.69 wall 0.08 stall 0.02 pen 10 ep 2.0s | r/step 0.1904 vl 7.204 kl 0.0062 ev 0.68 sig 0.25/0.11/0.12 | 5580 sps
+it   93/572 step   24.4M | gates 1.21 (max 5) fin 0.22 lap 0.04 in 7.19s crash 0.72 wall 0.07 stall 0.02 pen 10 ep 1.9s | r/step 0.1880 vl 7.455 kl 0.0054 ev 0.68 sig 0.24/0.11/0.12 | 6411 sps
+it   94/572 step   24.6M | gates 1.23 (max 5) fin 0.23 lap 0.03 in 6.68s crash 0.70 wall 0.07 stall 0.02 pen 10 ep 2.0s | r/step 0.1896 vl 7.802 kl 0.0053 ev 0.67 sig 0.24/0.11/0.12 | 6301 sps
+it   95/572 step   24.9M | gates 1.20 (max 5) fin 0.21 lap 0.03 in 7.12s crash 0.71 wall 0.06 stall 0.02 pen 10 ep 1.9s | r/step 0.1883 vl 7.757 kl 0.0057 ev 0.67 sig 0.24/0.11/0.12 | 6131 sps
+it   96/572 step   25.2M | gates 1.23 (max 5) fin 0.23 lap 0.03 in 6.91s crash 0.70 wall 0.07 stall 0.02 pen 10 ep 2.0s | r/step 0.1927 vl 7.597 kl 0.0058 ev 0.67 sig 0.24/0.11/0.12 | 5823 sps
+it   97/572 step   25.4M | gates 1.25 (max 5) fin 0.22 lap 0.04 in 7.01s crash 0.71 wall 0.07 stall 0.01 pen 10 ep 2.0s | r/step 0.1919 vl 8.092 kl 0.0057 ev 0.66 sig 0.24/0.11/0.12 | 5962 sps
+it   98/572 step   25.7M | gates 1.24 (max 5) fin 0.22 lap 0.04 in 7.06s crash 0.71 wall 0.07 stall 0.02 pen 10 ep 2.0s | r/step 0.1877 vl 7.681 kl 0.0051 ev 0.66 sig 0.24/0.11/0.12 | 5959 sps
+it   99/572 step   26.0M | gates 1.22 (max 5) fin 0.23 lap 0.05 in 6.80s crash 0.70 wall 0.07 stall 0.02 pen 10 ep 1.9s | r/step 0.1940 vl 8.136 kl 0.0050 ev 0.67 sig 0.24/0.11/0.12 | 6051 sps
+it  100/572 step   26.2M | gates 1.24 (max 5) fin 0.24 lap 0.04 in 7.32s crash 0.69 wall 0.07 stall 0.02 pen 10 ep 2.0s | r/step 0.1985 vl 7.753 kl 0.0054 ev 0.67 sig 0.24/0.11/0.12 | 6178 sps
+it  101/572 step   26.5M | gates 1.24 (max 5) fin 0.23 lap 0.04 in 7.02s crash 0.71 wall 0.07 stall 0.01 pen 10 ep 2.0s | r/step 0.1941 vl 8.526 kl 0.0047 ev 0.63 sig 0.24/0.11/0.12 | 6085 sps
+it  102/572 step   26.7M | gates 1.27 (max 5) fin 0.24 lap 0.05 in 6.94s crash 0.70 wall 0.06 stall 0.01 pen 10 ep 2.0s | r/step 0.1949 vl 9.796 kl 0.0048 ev 0.58 sig 0.24/0.11/0.12 | 1874 sps
+it  103/572 step   27.0M | gates 1.26 (max 5) fin 0.23 lap 0.03 in 6.93s crash 0.70 wall 0.07 stall 0.02 pen 10 ep 2.0s | r/step 0.1889 vl 11.585 kl 0.0051 ev 0.50 sig 0.24/0.11/0.12 | 4606 sps
+it  104/572 step   27.3M | gates 1.24 (max 5) fin 0.22 lap 0.04 in 7.07s crash 0.71 wall 0.07 stall 0.01 pen 11 ep 1.9s | r/step 0.1868 vl 13.852 kl 0.0064 ev 0.42 sig 0.23/0.11/0.11 | 6146 sps
+it  105/572 step   27.5M | gates 1.24 (max 5) fin 0.23 lap 0.05 in 7.01s crash 0.70 wall 0.07 stall 0.02 pen 11 ep 2.0s | r/step 0.1871 vl 15.216 kl 0.0062 ev 0.36 sig 0.23/0.10/0.11 | 5536 sps
+it  106/572 step   27.8M | gates 1.27 (max 5) fin 0.25 lap 0.03 in 6.98s crash 0.68 wall 0.07 stall 0.02 pen 11 ep 2.0s | r/step 0.1924 vl 16.357 kl 0.0050 ev 0.29 sig 0.23/0.10/0.11 | 5665 sps
+=== continued 2026-12-09 11:38:34 after the reboot at ~11:36 ===
+/home/spalder/Work/lsy_drone_racing/.pixi/envs/tests/lib/python3.13/site-packages/jax/_src/core.py:692: RuntimeWarning: overflow encountered in cast
+  c_arg = dtypes.canonicalize_value(arg)
+/home/spalder/Work/lsy_drone_racing/lsy_drone_racing/control/train_racer.py:216: UserWarning: The given NumPy array is not writable, and PyTorch does not support non-writable tensors. This means writing to this tensor will result in undefined behavior. You may want to copy the array to protect its data or make it writable before converting it to a tensor. This type of warning will be suppressed for the rest of this program. (Triggered internally at /pytorch/torch/csrc/utils/tensor_numpy.cpp:203.)
+  n0 = torch.as_tensor(np.asarray(data.n_gates_passed[:, 0]))
+/home/spalder/Work/lsy_drone_racing/.pixi/envs/tests/lib/python3.13/site-packages/jax/_src/core.py:692: RuntimeWarning: overflow encountered in cast
+  c_arg = dtypes.canonicalize_value(arg)
+Run dir: /home/spalder/Work/lsy_drone_racing/runs/racer/20261209-100041
+572 iterations of 262144 samples
+Continuing from iteration 100
+it  101/572 step   26.5M | gates 0.43 (max 2) fin 0.27 lap 0.00 in nans crash 0.70 wall 0.05 stall 0.00 pen 10 ep 0.6s | r/step 0.2019 vl 8.674 kl 0.0051 ev 0.60 sig 0.24/0.11/0.12 | 4892 sps
+it  102/572 step   26.7M | gates 0.91 (max 3) fin 0.18 lap 0.00 in nans crash 0.77 wall 0.07 stall 0.00 pen 10 ep 1.4s | r/step 0.1962 vl 8.806 kl 0.0087 ev 0.58 sig 0.24/0.11/0.11 | 5503 sps
+it  103/572 step   27.0M | gates 1.15 (max 4) fin 0.19 lap 0.00 in nans crash 0.75 wall 0.07 stall 0.00 pen 10 ep 1.8s | r/step 0.1779 vl 9.872 kl 0.0070 ev 0.56 sig 0.24/0.11/0.11 | 5608 sps
+it  104/572 step   27.3M | gates 1.22 (max 4) fin 0.21 lap 0.00 in nans crash 0.71 wall 0.07 stall 0.03 pen 11 ep 2.0s | r/step 0.1827 vl 11.395 kl 0.0049 ev 0.52 sig 0.23/0.10/0.11 | 6031 sps
+it  105/572 step   27.5M | gates 1.27 (max 5) fin 0.20 lap 0.01 in 6.03s crash 0.73 wall 0.07 stall 0.01 pen 11 ep 2.0s | r/step 0.1838 vl 12.555 kl 0.0059 ev 0.46 sig 0.23/0.10/0.11 | 5835 sps
+it  106/572 step   27.8M | gates 1.33 (max 5) fin 0.23 lap 0.05 in 6.80s crash 0.70 wall 0.06 stall 0.02 pen 11 ep 2.1s | r/step 0.1907 vl 14.069 kl 0.0047 ev 0.39 sig 0.23/0.10/0.11 | 5692 sps
+it  107/572 step   28.0M | gates 1.23 (max 5) fin 0.21 lap 0.03 in 6.99s crash 0.72 wall 0.07 stall 0.02 pen 11 ep 2.0s | r/step 0.1832 vl 14.995 kl 0.0057 ev 0.35 sig 0.23/0.10/0.11 | 5776 sps
+it  108/572 step   28.3M | gates 1.27 (max 5) fin 0.23 lap 0.05 in 6.93s crash 0.70 wall 0.07 stall 0.02 pen 11 ep 2.0s | r/step 0.1885 vl 16.133 kl 0.0062 ev 0.30 sig 0.23/0.10/0.11 | 5649 sps
+it  109/572 step   28.6M | gates 1.25 (max 5) fin 0.23 lap 0.05 in 6.93s crash 0.71 wall 0.07 stall 0.01 pen 11 ep 1.9s | r/step 0.1892 vl 16.118 kl 0.0053 ev 0.27 sig 0.23/0.10/0.11 | 5605 sps
+it  110/572 step   28.8M | gates 1.25 (max 5) fin 0.21 lap 0.04 in 6.59s crash 0.73 wall 0.06 stall 0.02 pen 11 ep 2.0s | r/step 0.1820 vl 15.661 kl 0.0072 ev 0.28 sig 0.23/0.10/0.11 | 5976 sps
+it  111/572 step   29.1M | gates 1.20 (max 5) fin 0.21 lap 0.04 in 6.72s crash 0.73 wall 0.07 stall 0.01 pen 11 ep 1.9s | r/step 0.1811 vl 16.074 kl 0.0078 ev 0.28 sig 0.23/0.10/0.11 | 5301 sps
+it  112/572 step   29.4M | gates 1.30 (max 5) fin 0.23 lap 0.05 in 6.98s crash 0.70 wall 0.06 stall 0.02 pen 12 ep 2.0s | r/step 0.1920 vl 15.995 kl 0.0058 ev 0.27 sig 0.23/0.10/0.11 | 2679 sps
+it  113/572 step   29.6M | gates 1.26 (max 5) fin 0.21 lap 0.04 in 6.94s crash 0.72 wall 0.07 stall 0.01 pen 12 ep 2.0s | r/step 0.1798 vl 16.217 kl 0.0047 ev 0.28 sig 0.22/0.10/0.11 | 6624 sps
+it  114/572 step   29.9M | gates 1.27 (max 5) fin 0.23 lap 0.05 in 6.73s crash 0.70 wall 0.07 stall 0.01 pen 12 ep 2.0s | r/step 0.1881 vl 15.288 kl 0.0048 ev 0.29 sig 0.22/0.10/0.11 | 6290 sps
+it  115/572 step   30.1M | gates 1.27 (max 5) fin 0.23 lap 0.03 in 7.05s crash 0.71 wall 0.07 stall 0.01 pen 12 ep 2.0s | r/step 0.1854 vl 15.087 kl 0.0053 ev 0.32 sig 0.22/0.10/0.10 | 6524 sps
+it  116/572 step   30.4M | gates 1.27 (max 5) fin 0.22 lap 0.04 in 6.51s crash 0.72 wall 0.07 stall 0.01 pen 12 ep 1.9s | r/step 0.1827 vl 14.432 kl 0.0053 ev 0.33 sig 0.22/0.10/0.10 | 6240 sps
+it  117/572 step   30.7M | gates 1.25 (max 5) fin 0.22 lap 0.04 in 6.82s crash 0.72 wall 0.07 stall 0.01 pen 12 ep 1.9s | r/step 0.1782 vl 13.811 kl 0.0084 ev 0.36 sig 0.22/0.09/0.10 | 6638 sps
+it  118/572 step   30.9M | gates 1.20 (max 5) fin 0.21 lap 0.04 in 6.84s crash 0.73 wall 0.06 stall 0.02 pen 12 ep 1.9s | r/step 0.1740 vl 13.529 kl 0.0062 ev 0.37 sig 0.22/0.09/0.10 | 6154 sps
+it  119/572 step   31.2M | gates 1.22 (max 5) fin 0.22 lap 0.04 in 6.75s crash 0.72 wall 0.06 stall 0.02 pen 13 ep 1.9s | r/step 0.1753 vl 12.983 kl 0.0048 ev 0.40 sig 0.22/0.09/0.10 | 5976 sps
+it  120/572 step   31.5M | gates 1.22 (max 5) fin 0.23 lap 0.03 in 7.04s crash 0.70 wall 0.06 stall 0.01 pen 13 ep 1.9s | r/step 0.1839 vl 12.771 kl 0.0079 ev 0.42 sig 0.22/0.09/0.10 | 6634 sps
+it  121/572 step   31.7M | gates 1.27 (max 5) fin 0.22 lap 0.04 in 6.46s crash 0.72 wall 0.07 stall 0.01 pen 13 ep 1.9s | r/step 0.1771 vl 12.313 kl 0.0047 ev 0.43 sig 0.22/0.09/0.10 | 5849 sps
+it  122/572 step   32.0M | gates 1.26 (max 5) fin 0.22 lap 0.05 in 6.65s crash 0.71 wall 0.07 stall 0.01 pen 13 ep 1.9s | r/step 0.1781 vl 12.164 kl 0.0064 ev 0.46 sig 0.22/0.09/0.10 | 5735 sps
+it  123/572 step   32.2M | gates 1.22 (max 5) fin 0.22 lap 0.04 in 6.75s crash 0.72 wall 0.06 stall 0.01 pen 13 ep 1.9s | r/step 0.1727 vl 11.329 kl 0.0063 ev 0.49 sig 0.21/0.09/0.10 | 5967 sps
+it  124/572 step   32.5M | gates 1.28 (max 5) fin 0.24 lap 0.05 in 6.62s crash 0.70 wall 0.06 stall 0.01 pen 13 ep 1.9s | r/step 0.1768 vl 11.727 kl 0.0070 ev 0.49 sig 0.21/0.09/0.10 | 7192 sps
+it  125/572 step   32.8M | gates 1.20 (max 5) fin 0.23 lap 0.04 in 6.71s crash 0.71 wall 0.06 stall 0.01 pen 13 ep 1.8s | r/step 0.1749 vl 11.796 kl 0.0050 ev 0.50 sig 0.21/0.09/0.10 | 6088 sps
+it  126/572 step   33.0M | gates 1.25 (max 5) fin 0.23 lap 0.05 in 6.31s crash 0.70 wall 0.07 stall 0.01 pen 13 ep 1.9s | r/step 0.1741 vl 11.196 kl 0.0075 ev 0.53 sig 0.21/0.09/0.10 | 5887 sps
+it  127/572 step   33.3M | gates 1.23 (max 5) fin 0.23 lap 0.03 in 6.43s crash 0.71 wall 0.07 stall 0.01 pen 14 ep 1.9s | r/step 0.1709 vl 10.818 kl 0.0059 ev 0.54 sig 0.21/0.09/0.10 | 6094 sps
+it  128/572 step   33.6M | gates 1.24 (max 5) fin 0.22 lap 0.04 in 6.76s crash 0.72 wall 0.06 stall 0.01 pen 14 ep 1.9s | r/step 0.1687 vl 11.049 kl 0.0049 ev 0.54 sig 0.21/0.09/0.10 | 6509 sps
+it  129/572 step   33.8M | gates 1.25 (max 5) fin 0.23 lap 0.03 in 6.98s crash 0.71 wall 0.07 stall 0.01 pen 14 ep 1.9s | r/step 0.1726 vl 11.312 kl 0.0054 ev 0.54 sig 0.21/0.09/0.10 | 6697 sps
+it  130/572 step   34.1M | gates 1.25 (max 5) fin 0.24 lap 0.03 in 6.64s crash 0.70 wall 0.07 stall 0.01 pen 14 ep 1.9s | r/step 0.1738 vl 11.124 kl 0.0073 ev 0.56 sig 0.21/0.09/0.10 | 6488 sps
+it  131/572 step   34.3M | gates 1.23 (max 5) fin 0.24 lap 0.05 in 6.53s crash 0.70 wall 0.06 stall 0.01 pen 14 ep 1.9s | r/step 0.1680 vl 11.074 kl 0.0052 ev 0.57 sig 0.21/0.09/0.10 | 6521 sps
+it  132/572 step   34.6M | gates 1.22 (max 5) fin 0.22 lap 0.03 in 6.67s crash 0.72 wall 0.06 stall 0.01 pen 14 ep 1.9s | r/step 0.1616 vl 10.969 kl 0.0060 ev 0.58 sig 0.21/0.09/0.09 | 6581 sps
+it  133/572 step   34.9M | gates 1.20 (max 5) fin 0.23 lap 0.04 in 6.94s crash 0.71 wall 0.08 stall 0.01 pen 14 ep 1.8s | r/step 0.1623 vl 11.063 kl 0.0058 ev 0.58 sig 0.21/0.08/0.09 | 6915 sps
+it  134/572 step   35.1M | gates 1.22 (max 5) fin 0.22 lap 0.03 in 6.44s crash 0.72 wall 0.06 stall 0.02 pen 15 ep 1.9s | r/step 0.1626 vl 10.912 kl 0.0054 ev 0.58 sig 0.21/0.08/0.09 | 6797 sps
+it  135/572 step   35.4M | gates 1.20 (max 5) fin 0.22 lap 0.02 in 6.47s crash 0.72 wall 0.06 stall 0.01 pen 15 ep 1.8s | r/step 0.1603 vl 10.928 kl 0.0059 ev 0.59 sig 0.21/0.08/0.09 | 5822 sps
+it  136/572 step   35.7M | gates 1.26 (max 5) fin 0.24 lap 0.04 in 6.82s crash 0.70 wall 0.06 stall 0.01 pen 15 ep 1.9s | r/step 0.1622 vl 11.500 kl 0.0088 ev 0.58 sig 0.21/0.08/0.09 | 6517 sps
+it  137/572 step   35.9M | gates 1.21 (max 5) fin 0.23 lap 0.03 in 6.69s crash 0.71 wall 0.07 stall 0.01 pen 15 ep 1.8s | r/step 0.1597 vl 10.931 kl 0.0052 ev 0.59 sig 0.21/0.08/0.09 | 6619 sps
+it  138/572 step   36.2M | gates 1.19 (max 5) fin 0.23 lap 0.03 in 6.35s crash 0.72 wall 0.06 stall 0.01 pen 15 ep 1.8s | r/step 0.1563 vl 11.230 kl 0.0051 ev 0.59 sig 0.20/0.08/0.09 | 6429 sps
+it  139/572 step   36.4M | gates 1.20 (max 5) fin 0.23 lap 0.03 in 7.00s crash 0.71 wall 0.06 stall 0.01 pen 15 ep 1.9s | r/step 0.1587 vl 11.210 kl 0.0057 ev 0.59 sig 0.20/0.08/0.09 | 6714 sps
+it  140/572 step   36.7M | gates 1.19 (max 5) fin 0.23 lap 0.05 in 6.64s crash 0.71 wall 0.07 stall 0.01 pen 15 ep 1.8s | r/step 0.1589 vl 11.393 kl 0.0069 ev 0.60 sig 0.20/0.08/0.09 | 6820 sps
+it  141/572 step   37.0M | gates 1.25 (max 5) fin 0.24 lap 0.04 in 6.69s crash 0.70 wall 0.06 stall 0.02 pen 15 ep 1.9s | r/step 0.1600 vl 11.369 kl 0.0101 ev 0.60 sig 0.20/0.08/0.09 | 6447 sps
+it  142/572 step   37.2M | gates 1.23 (max 5) fin 0.23 lap 0.05 in 6.63s crash 0.70 wall 0.07 stall 0.01 pen 16 ep 1.8s | r/step 0.1581 vl 11.588 kl 0.0089 ev 0.60 sig 0.20/0.08/0.09 | 6290 sps
+it  143/572 step   37.5M | gates 1.23 (max 5) fin 0.23 lap 0.04 in 6.67s crash 0.71 wall 0.07 stall 0.01 pen 16 ep 1.8s | r/step 0.1561 vl 11.926 kl 0.0060 ev 0.60 sig 0.20/0.08/0.09 | 6588 sps
+=== continued 2026-12-09 12:16:17 after the reboot at ~12:12 ===
+/home/spalder/Work/lsy_drone_racing/.pixi/envs/tests/lib/python3.13/site-packages/jax/_src/core.py:692: RuntimeWarning: overflow encountered in cast
+  c_arg = dtypes.canonicalize_value(arg)
+/home/spalder/Work/lsy_drone_racing/lsy_drone_racing/control/train_racer.py:216: UserWarning: The given NumPy array is not writable, and PyTorch does not support non-writable tensors. This means writing to this tensor will result in undefined behavior. You may want to copy the array to protect its data or make it writable before converting it to a tensor. This type of warning will be suppressed for the rest of this program. (Triggered internally at /pytorch/torch/csrc/utils/tensor_numpy.cpp:203.)
+  n0 = torch.as_tensor(np.asarray(data.n_gates_passed[:, 0]))
+/home/spalder/Work/lsy_drone_racing/.pixi/envs/tests/lib/python3.13/site-packages/jax/_src/core.py:692: RuntimeWarning: overflow encountered in cast
+  c_arg = dtypes.canonicalize_value(arg)
+Run dir: /home/spalder/Work/lsy_drone_racing/runs/racer/20261209-100041
+572 iterations of 262144 samples
+Continuing from iteration 140
+it  141/572 step   37.0M | gates 0.43 (max 2) fin 0.25 lap 0.00 in nans crash 0.72 wall 0.05 stall 0.00 pen 15 ep 0.6s | r/step 0.1677 vl 9.573 kl 0.0067 ev 0.61 sig 0.20/0.08/0.09 | 5403 sps
+it  142/572 step   37.2M | gates 0.95 (max 3) fin 0.19 lap 0.00 in nans crash 0.77 wall 0.06 stall 0.00 pen 16 ep 1.4s | r/step 0.1671 vl 10.824 kl 0.0057 ev 0.57 sig 0.20/0.08/0.09 | 5960 sps
+it  143/572 step   37.5M | gates 1.19 (max 4) fin 0.21 lap 0.00 in nans crash 0.74 wall 0.07 stall 0.00 pen 16 ep 1.8s | r/step 0.1473 vl 10.869 kl 0.0070 ev 0.60 sig 0.20/0.08/0.09 | 5836 sps
+it  144/572 step   37.7M | gates 1.19 (max 5) fin 0.22 lap 0.00 in nans crash 0.71 wall 0.07 stall 0.02 pen 16 ep 1.9s | r/step 0.1509 vl 11.449 kl 0.0056 ev 0.62 sig 0.20/0.08/0.09 | 5909 sps
+it  145/572 step   38.0M | gates 1.27 (max 5) fin 0.22 lap 0.03 in 6.01s crash 0.72 wall 0.07 stall 0.01 pen 16 ep 1.9s | r/step 0.1531 vl 11.726 kl 0.0066 ev 0.59 sig 0.20/0.08/0.09 | 5286 sps
+it  146/572 step   38.3M | gates 1.28 (max 5) fin 0.23 lap 0.06 in 6.82s crash 0.72 wall 0.06 stall 0.01 pen 16 ep 1.9s | r/step 0.1541 vl 11.712 kl 0.0053 ev 0.60 sig 0.20/0.08/0.09 | 5284 sps
+it  147/572 step   38.5M | gates 1.25 (max 5) fin 0.21 lap 0.03 in 6.56s crash 0.72 wall 0.07 stall 0.01 pen 16 ep 1.9s | r/step 0.1468 vl 11.853 kl 0.0051 ev 0.61 sig 0.20/0.08/0.09 | 5240 sps
+it  148/572 step   38.8M | gates 1.29 (max 5) fin 0.24 lap 0.06 in 6.73s crash 0.70 wall 0.06 stall 0.01 pen 16 ep 1.9s | r/step 0.1575 vl 12.109 kl 0.0053 ev 0.61 sig 0.20/0.08/0.09 | 5703 sps
+it  149/572 step   39.1M | gates 1.27 (max 5) fin 0.22 lap 0.03 in 6.81s crash 0.71 wall 0.07 stall 0.01 pen 17 ep 2.0s | r/step 0.1521 vl 12.191 kl 0.0060 ev 0.61 sig 0.20/0.08/0.09 | 6051 sps
+it  150/572 step   39.3M | gates 1.29 (max 5) fin 0.23 lap 0.03 in 7.07s crash 0.71 wall 0.07 stall 0.01 pen 17 ep 1.9s | r/step 0.1518 vl 12.291 kl 0.0057 ev 0.61 sig 0.20/0.08/0.09 | 5364 sps
+it  151/572 step   39.6M | gates 1.27 (max 5) fin 0.24 lap 0.04 in 6.54s crash 0.70 wall 0.07 stall 0.01 pen 17 ep 1.9s | r/step 0.1514 vl 12.263 kl 0.0059 ev 0.61 sig 0.20/0.08/0.09 | 1985 sps
+it  152/572 step   39.8M | gates 1.27 (max 5) fin 0.25 lap 0.04 in 6.69s crash 0.70 wall 0.06 stall 0.01 pen 17 ep 1.9s | r/step 0.1553 vl 12.297 kl 0.0096 ev 0.61 sig 0.20/0.08/0.09 | 3887 sps
+it  153/572 step   40.1M | gates 1.26 (max 5) fin 0.23 lap 0.04 in 6.82s crash 0.71 wall 0.06 stall 0.01 pen 17 ep 1.9s | r/step 0.1472 vl 12.738 kl 0.0055 ev 0.61 sig 0.20/0.08/0.09 | 6485 sps
+it  154/572 step   40.4M | gates 1.28 (max 5) fin 0.23 lap 0.05 in 6.67s crash 0.70 wall 0.07 stall 0.01 pen 17 ep 1.9s | r/step 0.1466 vl 12.669 kl 0.0049 ev 0.61 sig 0.20/0.08/0.09 | 6331 sps
+it  155/572 step   40.6M | gates 1.29 (max 5) fin 0.24 lap 0.03 in 6.61s crash 0.70 wall 0.07 stall 0.01 pen 17 ep 1.9s | r/step 0.1521 vl 12.523 kl 0.0060 ev 0.61 sig 0.19/0.08/0.09 | 5921 sps
+it  156/572 step   40.9M | gates 1.27 (max 5) fin 0.23 lap 0.04 in 6.57s crash 0.70 wall 0.07 stall 0.01 pen 17 ep 1.9s | r/step 0.1481 vl 13.007 kl 0.0076 ev 0.60 sig 0.19/0.08/0.09 | 6051 sps
+it  157/572 step   41.2M | gates 1.30 (max 5) fin 0.23 lap 0.03 in 6.64s crash 0.71 wall 0.07 stall 0.01 pen 18 ep 2.0s | r/step 0.1469 vl 13.222 kl 0.0074 ev 0.60 sig 0.19/0.08/0.08 | 6057 sps
+it  158/572 step   41.4M | gates 1.28 (max 5) fin 0.24 lap 0.03 in 6.78s crash 0.69 wall 0.07 stall 0.01 pen 18 ep 1.9s | r/step 0.1475 vl 13.231 kl 0.0059 ev 0.61 sig 0.19/0.08/0.08 | 5692 sps
+it  159/572 step   41.7M | gates 1.28 (max 5) fin 0.24 lap 0.04 in 6.99s crash 0.71 wall 0.06 stall 0.01 pen 18 ep 1.9s | r/step 0.1456 vl 13.550 kl 0.0061 ev 0.60 sig 0.19/0.07/0.08 | 5768 sps
+it  160/572 step   41.9M | gates 1.30 (max 5) fin 0.24 lap 0.05 in 6.69s crash 0.70 wall 0.07 stall 0.01 pen 18 ep 1.9s | r/step 0.1454 vl 13.118 kl 0.0085 ev 0.62 sig 0.19/0.07/0.08 | 6095 sps

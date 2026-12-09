@@ -16,6 +16,7 @@ import numpy as np
 import torch
 
 from lsy_drone_racing.control.racer_env import RacerEnv
+from lsy_drone_racing.control.racer_rl import draw_input_frame
 from lsy_drone_racing.control.train_racer import Agent
 from lsy_drone_racing.utils import load_config
 
@@ -62,7 +63,12 @@ def watch(
     path = Path(run) if run else sorted((ROOT / "runs" / "racer").glob("*/checkpoint.pt"))[-1].parent
     ck = torch.load(path / "checkpoint.pt", weights_only=False)
     args = ck["args"]
-    agent = Agent(50, 3, args["hidden"], tuple(args["logstd_init"]))
+    obs_dim = ck["obs_mean"].shape[0]
+    critic_dim = ck["agent"]["critic.0.weight"].shape[1]  # Larger with a privileged critic
+    agent = Agent(
+        obs_dim, 3, args["hidden"], tuple(args["logstd_init"]), critic_dim,
+        ck.get("actor_groups"), args.get("enc_hidden", 64), args.get("enc_out", 32),
+    )
     agent.load_state_dict(ck["agent"])
     obs_mean = ck["obs_mean"].float()
     obs_std = torch.sqrt(ck["obs_var"] + 1e-8).float()
@@ -96,6 +102,22 @@ def watch(
         stall_penalty=args.get("stall_penalty", 10.0),
         c_offset=args.get("c_offset", 10.19),
         c_scale=args.get("c_scale", 8.6),
+        nearest_poles=args.get("nearest_poles", 0),
+        gate_frame=args.get("gate_frame", False),
+        nearest_gates=args.get("nearest_gates", 0),
+        frame_waypoint=args.get("frame_waypoint", 0.0),
+        last_action=args.get("last_action", False),
+        exit_gate=args.get("exit_gate", 0.0),
+        all_gates=args.get("all_gates", False),
+        prev_gate=args.get("prev_gate", False),
+        body_rates=args.get("body_rates", False),
+        exit_dist=args.get("exit_dist", 0.0),
+        air_start_speed=args.get("air_start_speed", 0.0),
+        frame_blend=args.get("frame_blend", 0.0),
+        next_rel_target=args.get("next_rel_target", False),
+        id_gates=args.get("id_gates", False),
+        pass_onehot=args.get("pass_onehot", False),
+        ceiling=args.get("ceiling", 0.0),
     )
     dt = 1.0 / cfg.env.freq
     n_pass = env.data.gate_sequence.shape[0]
@@ -113,7 +135,9 @@ def watch(
         t_wall = time.perf_counter()
         x = torch.clamp((torch.tensor(np.asarray(obs)) - obs_mean) / obs_std, -5, 5)
         with torch.no_grad():
-            action, _, _, _ = agent.get_action_and_value(x, deterministic=not stochastic)
+            mean = agent.actor_mean(x)  # The actor alone; the critic may need privileged inputs
+            noise = torch.exp(agent.actor_logstd) * torch.randn_like(mean)
+            action = mean if not stochastic else mean + noise
         obs, reward, term, trunc, info = env.step(jp.asarray(action.numpy()))
         t_ep += 1
         if not bool(info["valid"][0]):  # Auto-reset step: a new episode starts here
@@ -130,6 +154,8 @@ def watch(
                 outcome = "wrongway"
             elif bool(info.get("wall", [False])[0]):
                 outcome = "wall    "
+            elif bool(info.get("ceiling", [False])[0]):
+                outcome = "too high"
             elif bool(info["crashed"][0]):
                 outcome = "crashed "
             elif bool(info.get("stalled", [False])[0]):
@@ -140,6 +166,8 @@ def watch(
                   f"gates passed {n - n0}")
             ep += 1
         if render:
+            yaw = 0.0 if env._yaw is None else float(env._yaw[0])
+            draw_input_frame(env.sim, np.asarray(env.data.sim_data.states.pos[0, 0]), yaw)
             env.render()
             time.sleep(max(0.0, dt / speed - (time.perf_counter() - t_wall)))
     env.close()

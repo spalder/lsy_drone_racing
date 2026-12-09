@@ -19,6 +19,7 @@ import jax.numpy as jp
 import numpy as np
 from crazyflow.dynamics import load_params as load_dynamics_params
 
+from lsy_drone_racing.control.racer_core import actor_forward
 from lsy_drone_racing.control.racer_env import RacerEnv
 from lsy_drone_racing.utils import load_config
 
@@ -31,22 +32,33 @@ class Actor:
     def __init__(self, path: Path):
         """Load weights, observation statistics and the thrust mapping the actor was trained with."""
         a = np.load(path)
-        self.layers = [(a[f"W{i}"], a[f"b{i}"]) for i in range(3)]
+        self.params = dict(a)  # Layers (and shared encoders) for racer_core.actor_forward
         self.mean, self.std, self.clip = a["obs_mean"], a["obs_std"], float(a["obs_clip"])
         self.c_offset = float(a["c_offset"]) if "c_offset" in a else 10.19
         self.c_scale = float(a["c_scale"]) if "c_scale" in a else 8.6
+        self.nearest_poles = int(a["nearest_poles"]) if "nearest_poles" in a else 0
+        self.gate_frame = bool(a["gate_frame"]) if "gate_frame" in a else False
+        self.nearest_gates = int(a["nearest_gates"]) if "nearest_gates" in a else 0
+        self.frame_waypoint = float(a["frame_waypoint"]) if "frame_waypoint" in a else 0.0
+        self.last_action = bool(a["last_action"]) if "last_action" in a else False
+        self.exit_gate = float(a["exit_gate"]) if "exit_gate" in a else 0.0
+        self.all_gates = bool(a["all_gates"]) if "all_gates" in a else False
+        self.prev_gate = bool(a["prev_gate"]) if "prev_gate" in a else False
+        self.body_rates = bool(a["body_rates"]) if "body_rates" in a else False
+        self.frame_blend = float(a["frame_blend"]) if "frame_blend" in a else 0.0
+        self.next_rel_target = bool(a["next_rel_target"]) if "next_rel_target" in a else False
+        self.id_gates = bool(a["id_gates"]) if "id_gates" in a else False
+        self.pass_onehot = bool(a["pass_onehot"]) if "pass_onehot" in a else False
 
     def __call__(self, obs: np.ndarray) -> np.ndarray:
-        """Network outputs (N, 3) for observations (N, 50).
+        """Network outputs (N, 3) for observations (N, obs_dim).
 
         Run 18's actor has a 51st input, the drone mass; it gets the nominal mass (0.5).
         """
         if self.mean.shape[0] > obs.shape[-1]:
             obs = np.concatenate([obs, np.full((*obs.shape[:-1], 1), 0.5, obs.dtype)], -1)
         h = np.clip((obs - self.mean) / self.std, -self.clip, self.clip)
-        for W, b in self.layers:
-            h = np.tanh(h @ W.T + b)
-        return h
+        return actor_forward(self.params, h)
 
 
 def hover_start(env: RacerEnv, height: float):
@@ -100,6 +112,19 @@ def evaluate(
         air_start_frac=0.0,
         c_offset=actor.c_offset,
         c_scale=actor.c_scale,
+        nearest_poles=actor.nearest_poles,
+        gate_frame=actor.gate_frame,
+        nearest_gates=actor.nearest_gates,
+        frame_waypoint=actor.frame_waypoint,
+        last_action=actor.last_action,
+        exit_gate=actor.exit_gate,
+        all_gates=actor.all_gates,
+        prev_gate=actor.prev_gate,
+        body_rates=actor.body_rates,
+        frame_blend=actor.frame_blend,
+        next_rel_target=actor.next_rel_target,
+        id_gates=actor.id_gates,
+        pass_onehot=actor.pass_onehot,
     )
     env.reset(seed=seed)
     if start == "hover":
@@ -107,7 +132,7 @@ def evaluate(
     elif start != "ground":
         raise ValueError(f"start must be 'hover' or 'ground', not {start!r}")
     # Observation of the (possibly moved) start state
-    obs = np.asarray(env._build_obs({k: v[:, 0] for k, v in _race_obs(env).items()}))
+    obs = np.asarray(env._observe({k: v[:, 0] for k, v in _race_obs(env).items()}))
     n_pass = int(env.data.gate_sequence.shape[0])
     dt = 1.0 / cfg.env.freq
 
@@ -126,7 +151,11 @@ def evaluate(
         outcome[fin] = "finished"
         crash = np.asarray(info["crashed"]) & live
         outcome[crash] = "crashed"
-        ended = fin | crash | ((np.asarray(term) | np.asarray(trunc)) & live)
+        # Through a gate other than the target's pass (backwards, or a gate that is not the
+        # target): a failed course, even if the env would let the drone fly on
+        illegal = np.asarray(info["illegal"]) & live & ~fin & ~crash
+        outcome[illegal] = "illegal"
+        ended = fin | crash | illegal | ((np.asarray(term) | np.asarray(trunc)) & live)
         done |= ended
         if done.all():
             break
@@ -135,6 +164,7 @@ def evaluate(
     ok = outcome == "finished"
     print(f"{run}: {n} courses, {start} start, config {config}")
     print(f"  finished {ok.mean():6.1%}   crashed {(outcome == 'crashed').mean():6.1%}   "
+          f"illegal gate {(outcome == 'illegal').mean():6.1%}   "
           f"timeout {(outcome == 'timeout').mean():6.1%}")
     if ok.any():
         q = np.quantile(lap[ok], [0.1, 0.5, 0.9])

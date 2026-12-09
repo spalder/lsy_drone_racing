@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import jax
 import jax.numpy as jp
+import numpy as np
 from crazyflow.dynamics import load_params as load_dynamics_params
 
 if TYPE_CHECKING:
@@ -21,7 +23,6 @@ C_OFFSET = 9.81
 C_SCALE = 9.0
 TILT_SCALE = jp.pi / 2  # Full env range, required to lead attitude setpoints
 
-OBS_DIM = 50
 GATE_HALF_OPENING = 0.2  # Inner opening is 0.4 m square
 # Inner corners in the gate frame, seen by a drone approaching along +x (x forward, y left, z up):
 # top-left, top-right, bottom-right, bottom-left. Reverse passes mirror y.
@@ -43,37 +44,307 @@ def quat2mat(q: Array) -> Array:
     )
 
 
-def _gate_block(obs: dict[str, Array], seq_idx: Array) -> Array:
-    """Relative inner corners (12) and unrevealed flag (1) of the gate at gate_sequence[seq_idx]."""
+def _tilt_axis(roll: Array, pitch: Array) -> tuple[Array, Array, Array]:
+    """Thrust axis of a roll/pitch command with yaw 0.
+
+    The env builds the attitude as R = Rz(yaw) Ry(pitch) Rx(roll) (scipy "xyz"), so the axis is
+    (sin p cos r, -sin r, cos p cos r).
+    """
+    return jp.sin(pitch) * jp.cos(roll), -jp.sin(roll), jp.cos(pitch) * jp.cos(roll)
+
+
+def _axis_tilt(zx: Array, zy: Array, zz: Array) -> tuple[Array, Array]:
+    """Roll and pitch (yaw 0) whose thrust axis is (zx, zy, zz); zz >= 0 for |roll|, |pitch| <= 90."""
+    return jp.arcsin(jp.clip(-zy, -1.0, 1.0)), jp.arctan2(zx, zz)
+
+
+def _turn_tilt(roll: Array, pitch: Array, yaw: Array) -> tuple[Array, Array]:
+    """Roll and pitch of the same thrust axis in axes turned by yaw about z (frame -> world)."""
+    zx, zy, zz = _tilt_axis(roll, pitch)
+    cy, sy = jp.cos(yaw), jp.sin(yaw)
+    return _axis_tilt(cy * zx - sy * zy, sy * zx + cy * zy, zz)
+
+
+def last_action_input(a: Array, cmd: Array) -> Array:
+    """Last-action input (..., 3) from network outputs a (..., 3) and their env command (..., 4).
+
+    [a_c, world roll / TILT_SCALE, world pitch / TILT_SCALE]: stored in world axes so that a change
+    of the target-gate frame (a gate pass) cannot make it stale. build_obs turns it into the frame.
+    """
+    return jp.stack(
+        [jp.clip(a[..., 0], -1.0, 1.0), cmd[..., 0] / TILT_SCALE, cmd[..., 1] / TILT_SCALE], axis=-1
+    )
+
+
+def _yaw_rotation(yaw: Array) -> Array:
+    """Rotation matrices (N, 3, 3) about z by yaw (N,)."""
+    c, s, zero, one = jp.cos(yaw), jp.sin(yaw), jp.zeros_like(yaw), jp.ones_like(yaw)
+    return jp.stack(
+        [jp.stack([c, -s, zero], -1), jp.stack([s, c, zero], -1), jp.stack([zero, zero, one], -1)],
+        -2,
+    )
+
+
+def _pass_center_axis(obs: dict[str, Array], seq_idx: Array) -> tuple[Array, Array]:
+    """Center (N, 3) and pass direction (N, 3) of the gate of pass seq_idx (N,) as observed."""
     batch = jp.arange(seq_idx.shape[0])
     gate_id = obs["gate_sequence"][batch, seq_idx]
     direction = obs["gate_sequence_direction"][batch, seq_idx]
+    axis = quat2mat(obs["gates_quat"][batch, gate_id])[..., 0] * direction[:, None]
+    return obs["gates_pos"][batch, gate_id], axis
+
+
+def _target_center_axis(obs: dict[str, Array]) -> tuple[Array, Array]:
+    """Center (N, 3) and pass direction (N, 3) of the target gate as observed."""
+    n_pass = obs["gate_sequence"].shape[-1]
+    return _pass_center_axis(obs, jp.clip(obs["n_gates_passed"], 0, n_pass - 1))
+
+
+def waypoint_pos(obs: dict[str, Array], waypoint: float) -> Array:
+    """Point (N, 3) waypoint m behind the target gate's center along its pass direction."""
+    center, axis = _target_center_axis(obs)
+    return center + waypoint * axis
+
+
+def frame_yaw(obs: dict[str, Array], waypoint: float = 0.0, blend: float = 0.0) -> Array:
+    """Yaw (N,) of the target-gate frame. Its origin is the drone and z points up.
+
+    waypoint = 0: x is the horizontal direction in which the target gate is passed. It only changes
+    when the target gate changes or its true pose is revealed.
+    waypoint > 0: x points horizontally from the drone to a point waypoint m behind the target gate
+    (waypoint_pos). The target switches to the next gate when the drone passes the gate, so the
+    drone never reaches the point while it is the target, except when it comes from behind the gate.
+    blend > 0: after a pass the frame does not jump to the new target. It turns from the passed
+    gate's pass direction to the target's while the drone gets from 0.3 m (outside the opening) to
+    0.3 + blend m away from the passed gate's center. Gates are at least 1 m apart, so the turn is
+    complete before the next pass.
+    """
+    center, axis = _target_center_axis(obs)
+    d = center + waypoint * axis - obs["pos"] if waypoint > 0 else axis
+    yaw = jp.arctan2(d[:, 1], d[:, 0])
+    if blend > 0:
+        n_pass = obs["gate_sequence"].shape[-1]
+        k = obs["n_gates_passed"]
+        prev_center, prev_axis = _pass_center_axis(obs, jp.clip(k - 1, 0, n_pass - 1))
+        away = jp.linalg.norm(obs["pos"] - prev_center, axis=-1) - 0.3
+        alpha = jp.where(k >= 1, jp.clip(away / blend, 0.0, 1.0), 1.0)
+        prev_yaw = jp.arctan2(prev_axis[:, 1], prev_axis[:, 0])
+        turn = (yaw - prev_yaw + jp.pi) % (2 * jp.pi) - jp.pi  # Shorter way round
+        yaw = prev_yaw + alpha * turn
+    return yaw
+
+
+def _gate_block(
+    obs: dict[str, Array], seq_idx: Array, rot_z: Array | None = None, shift: float = 0.0
+) -> Array:
+    """Relative inner corners (12) and unrevealed flag (1) of the gate at gate_sequence[seq_idx].
+
+    Corners are ordered as seen in the pass direction. rot_z (N, 3, 3) turns the world axes into
+    the target-gate frame; None keeps world axes. shift moves the gate that far along its pass
+    direction (a virtual gate behind it).
+    """
+    batch = jp.arange(seq_idx.shape[0])
+    gate_id = obs["gate_sequence"][batch, seq_idx]
+    direction = obs["gate_sequence_direction"][batch, seq_idx]
+    return _corner_block(obs, gate_id, direction, rot_z, shift)
+
+
+def _corner_block(
+    obs: dict[str, Array],
+    gate_id: Array,
+    direction: Array,
+    rot_z: Array | None,
+    shift: float = 0.0,
+) -> Array:
+    """Relative inner corners (12) and unrevealed flag (1) of gate gate_id (N,).
+
+    direction (N,) is +1 or -1: corner order as seen from the gate's front or back side. shift moves
+    the gate along its pass direction (gate x axis times direction).
+    """
+    batch = jp.arange(gate_id.shape[0])
+    sign = direction.astype(_GATE_CORNERS.dtype)
     corners = _GATE_CORNERS * jp.stack(
-        [jp.ones_like(direction), direction, jp.ones_like(direction)], -1
-    )[:, None, :].astype(_GATE_CORNERS.dtype)
+        [jp.ones_like(sign), sign, jp.ones_like(sign)], -1
+    )[:, None, :]
     rot = quat2mat(obs["gates_quat"][batch, gate_id])  # (N, 3, 3)
-    corners_world = obs["gates_pos"][batch, gate_id][:, None, :] + corners @ rot.mT
+    center = obs["gates_pos"][batch, gate_id] + shift * rot[..., 0] * sign[:, None]
+    corners_world = center[:, None, :] + corners @ rot.mT
     rel = corners_world - obs["pos"][:, None, :]
+    if rot_z is not None:
+        rel = rel @ rot_z  # Row vectors: (R^T x)^T = x^T R
     unrevealed = 1.0 - obs["gates_visited"][batch, gate_id].astype(rel.dtype)
     return jp.concatenate([rel.reshape(-1, 12), unrevealed[:, None]], -1)
 
 
-def build_obs(obs: dict[str, Array]) -> Array:
-    """Network input (N, 50) from a batch of race env observations. Layout in notes.md.
+def obs_dim(
+    n_poles: int,
+    n_gates: int = 0,
+    with_last_action: bool = False,
+    prev_gate: bool = False,
+    body_rates: bool = False,
+    n_id_gates: int = 0,
+    n_pass_onehot: int = 0,
+) -> int:
+    """Number of network inputs with n_poles pole entries and n_gates obstacle gates.
+
+    All 4 poles of a track and no obstacle gates: 50.
+    """
+    extra = 3 * with_last_action + 14 * prev_gate + 3 * body_rates + n_pass_onehot
+    return 38 + 13 * n_gates + 13 * n_id_gates + 3 * n_poles + extra
+
+
+def object_groups(
+    n_poles: int, n_gates: int = 0, prev_gate: bool = False, n_id_gates: int = 0
+) -> list[tuple[int, int, int]]:
+    """(start, size, count) of the per-object input blocks in build_obs: ID gates, then poles.
+
+    A shared encoder reads every object of a group with the same weights (train_racer).
+    """
+    start = 38 + 14 * prev_gate + 13 * n_gates
+    groups = [(start, 13, n_id_gates)] if n_id_gates else []
+    return groups + [(start + 13 * n_id_gates, 3, n_poles)]
+
+
+def actor_forward(params: dict, h: np.ndarray) -> np.ndarray:
+    """Numpy forward pass of an actor.npz export on normalized inputs h (N, obs_dim).
+
+    With shared object encoders (group_start/size/count in the export), every object of a group is
+    encoded by the group's layers enc<g>_W<j>; the codes replace the object inputs, in order, after
+    the other inputs (rest_idx). Every layer, including the output, ends in tanh.
+    """
+    h = np.atleast_2d(h)
+    if "group_start" in params:
+        parts = [h[:, params["rest_idx"]]]
+        groups = zip(params["group_start"], params["group_size"], params["group_count"])
+        for g, (start, size, count) in enumerate(groups):
+            o = h[:, start : start + size * count].reshape(h.shape[0], count, size)
+            j = 0
+            while f"enc{g}_W{j}" in params:
+                o = np.tanh(o @ params[f"enc{g}_W{j}"].T + params[f"enc{g}_b{j}"])
+                j += 1
+            parts.append(o.reshape(h.shape[0], -1))
+        h = np.concatenate(parts, -1)
+    i = 0
+    while f"W{i}" in params:
+        h = np.tanh(h @ params[f"W{i}"].T + params[f"b{i}"])
+        i += 1
+    return h
+
+
+def build_obs(
+    obs: dict[str, Array],
+    nearest_poles: int = 0,
+    gate_frame: bool = False,
+    nearest_gates: int = 0,
+    frame_waypoint: float = 0.0,
+    last_act: Array | None = None,
+    exit_gate: float = 0.0,
+    all_gates: bool = False,
+    prev_gate: bool = False,
+    body_rates: bool = False,
+    frame_blend: float = 0.0,
+    next_rel_target: bool = False,
+    id_gates: bool = False,
+    pass_onehot: bool = False,
+) -> Array:
+    """Network input (N, obs_dim) from a batch of race env observations. Layout in notes.md.
 
     [v (3), R (9), target gate corners (12) + flag (1), next gate corners (12) + flag (1),
-     4 poles x (dx, dy, flag) (12)]. All positions are relative to the drone in world axes.
+     previous gate corners (12) + flag (1) + present (1) if prev_gate,
+     nearest_gates x (other gate corners (12) + flag (1)), every gate by ID (corners + flag) if
+     id_gates, poles x (dx, dy, flag), pass one-hot (n_pass + 1) if pass_onehot, body rates (3) if
+     body_rates, last action (3) if last_act is given]. All positions
+    are relative to the drone. Poles are all poles in ID order (nearest_poles = 0, runs up to 18) or
+    the nearest_poles closest ones by xy distance, nearest first. Sorted poles keep no fixed slot
+    per pole, so random layouts don't tie a slot to a part of the track.
+
+    Other gates are obstacles: the nearest_gates gates closest to the drone (distance to the gate
+    center) that are neither the target nor the next gate, nearest first, corners as seen from the
+    gate's front. With 4 gates there are always at least 2 of them. all_gates instead lists every
+    gate of the track (target and next included), nearest first, so no slot is ever a duplicate.
+
+    Axes are the world axes, or with gate_frame the target-gate frame (frame_yaw): every vector and
+    R are turned by -yaw about z, so the same maneuver looks the same whatever direction the gate
+    faces. The actions are then in that frame too (ActionMap with the same yaw). frame_waypoint > 0
+    aims the frame's x from the drone at a point that far behind the target gate (frame_yaw).
+
+    last_act (N, 3) is the previous command from last_action_input() (world axes); it enters as
+    [a_c, roll, pitch] in the network's units, with the tilt turned into the current frame.
+
+    prev_gate adds the gate passed last (corners in its pass direction), so the drone still sees it
+    while it leaves it. Before the first gate there is none: zeros with present = 0. body_rates adds
+    the body-frame angular velocity, which needs no turning into the gate frame.
+
+    id_gates lists every gate in a fixed slot by ID (corners as seen from the gate's front), so a
+    slot never changes its object; pass_onehot says which pass is flown, which gives the slots their
+    meaning (the gate order is fixed). next_rel_target gives the next gate's corners relative to the
+    target gate's corners instead of to the drone: constant along a leg, it describes the track.
+    frame_blend: see frame_yaw.
+
+    On the last pass there is no next gate. By default the next-gate block repeats the target gate;
+    with exit_gate > 0 it shows a virtual gate that far behind the target gate along its pass
+    direction (same orientation and unrevealed flag): fly straight on after the last gate.
     """
     n_pass = obs["gate_sequence"].shape[-1]
     target = jp.clip(obs["n_gates_passed"], 0, n_pass - 1)  # After finishing, keep the last gate
     nxt = jp.clip(target + 1, 0, n_pass - 1)  # On the last pass, repeat the target gate
-    rot = quat2mat(obs["quat"]).reshape(-1, 9)
+    yaw = frame_yaw(obs, frame_waypoint, frame_blend) if gate_frame else None
+    rot_z = _yaw_rotation(yaw) if gate_frame else None
+    vel, rot = obs["vel"], quat2mat(obs["quat"])
     poles_rel = obs["obstacles_pos"][..., :2] - obs["pos"][:, None, :2]
+    if gate_frame:
+        vel = jp.einsum("nji,nj->ni", rot_z, vel)
+        rot = rot_z.mT @ rot
+        poles_rel = poles_rel @ rot_z[:, :2, :2]
     poles_flag = 1.0 - obs["obstacles_visited"].astype(poles_rel.dtype)
-    poles = jp.concatenate([poles_rel, poles_flag[..., None]], -1).reshape(-1, 12)
-    return jp.concatenate(
-        [obs["vel"], rot, _gate_block(obs, target), _gate_block(obs, nxt), poles], -1
-    )
+    poles = jp.concatenate([poles_rel, poles_flag[..., None]], -1)  # (N, P, 3)
+    if nearest_poles:
+        order = jp.argsort(jp.linalg.norm(poles_rel, axis=-1), axis=-1)[:, :nearest_poles]
+        poles = jp.take_along_axis(poles, order[..., None], axis=1)
+    poles = poles.reshape(poles.shape[0], -1)
+    next_block = _gate_block(obs, nxt, rot_z)
+    if exit_gate > 0:
+        last_pass = (target == n_pass - 1)[:, None]
+        next_block = jp.where(last_pass, _gate_block(obs, target, rot_z, exit_gate), next_block)
+    target_block = _gate_block(obs, target, rot_z)
+    if next_rel_target:  # Corners relative to the target's corresponding corners
+        next_block = next_block.at[:, :12].add(-target_block[:, :12])
+    gates = [target_block, next_block]
+    if prev_gate:
+        has_prev = (target >= 1)[:, None]
+        prev_block = _gate_block(obs, jp.maximum(target - 1, 0), rot_z)
+        prev_block = jp.where(has_prev, prev_block, 0.0)
+        gates.append(jp.concatenate([prev_block, has_prev.astype(prev_block.dtype)], -1))
+    if all_gates or nearest_gates:
+        batch = jp.arange(target.shape[0])
+        ids = jp.arange(obs["gates_pos"].shape[1])
+        dist = jp.linalg.norm(obs["gates_pos"] - obs["pos"][:, None, :], axis=-1)  # (N, G)
+        if not all_gates:  # Only gates that are neither the target nor the next gate
+            in_use = jp.stack(
+                [obs["gate_sequence"][batch, target], obs["gate_sequence"][batch, nxt]], -1
+            )
+            dist = jp.where((ids[None, :, None] == in_use[:, None, :]).any(-1), jp.inf, dist)
+        n_obstacles = ids.shape[0] if all_gates else nearest_gates
+        order = jp.argsort(dist, axis=-1)[:, :n_obstacles]
+        front = jp.ones_like(target)
+        gates += [_corner_block(obs, order[:, k], front, rot_z) for k in range(n_obstacles)]
+    if id_gates:
+        front = jp.ones_like(target)
+        gates += [
+            _corner_block(obs, jp.full_like(target, g), front, rot_z)
+            for g in range(obs["gates_pos"].shape[1])
+        ]
+    parts = [vel, rot.reshape(-1, 9), *gates, poles]
+    if pass_onehot:
+        parts.append(jax.nn.one_hot(jp.clip(obs["n_gates_passed"], 0, n_pass), n_pass + 1))
+    if body_rates:
+        parts.append(obs["ang_vel"])
+    if last_act is not None:
+        roll, pitch = TILT_SCALE * last_act[:, 1], TILT_SCALE * last_act[:, 2]
+        if gate_frame:
+            roll, pitch = _turn_tilt(roll, pitch, -yaw)  # World -> frame
+        parts.append(jp.stack([last_act[:, 0], roll / TILT_SCALE, pitch / TILT_SCALE], -1))
+    return jp.concatenate(parts, -1)
 
 
 class ActionMap:
@@ -89,10 +360,17 @@ class ActionMap:
         self.thrust_max = float(params["thrust_max"]) * 4
         self.c_offset, self.c_scale = c_offset, c_scale
 
-    def __call__(self, a: Array) -> Array:
-        """Convert network outputs (..., 3) into env actions (..., 4) [roll, pitch, yaw, thrust]."""
+    def __call__(self, a: Array, yaw: Array | None = None) -> Array:
+        """Convert network outputs (..., 3) into env actions (..., 4) [roll, pitch, yaw, thrust].
+
+        With yaw (the target-gate frame, frame_yaw), roll and pitch are tilts in that frame. They are
+        turned into the world roll and pitch (yaw command 0) that give the same thrust direction.
+        Tilts are clipped to +-90 deg first, which the env does anyway (its action limits).
+        """
         c = self.c_offset + self.c_scale * a[..., 0]
         thrust = jp.clip(c * self.mass, self.thrust_min, self.thrust_max)
-        roll = TILT_SCALE * a[..., 1]
-        pitch = TILT_SCALE * a[..., 2]
+        roll = TILT_SCALE * jp.clip(a[..., 1], -1.0, 1.0)
+        pitch = TILT_SCALE * jp.clip(a[..., 2], -1.0, 1.0)
+        if yaw is not None:
+            roll, pitch = _turn_tilt(roll, pitch, yaw)  # Frame -> world
         return jp.stack([roll, pitch, jp.zeros_like(roll), thrust], axis=-1)

@@ -1,0 +1,44 @@
+# Level-3 courses by seed (level3.toml, ground start, deterministic policy).
+# Runs: 20 = runs/racer/20261208-165952, 22 = runs/racer/20261208-211652
+# Replay: .pixi/envs/tests/bin/python scripts/replay_racer.py show --run <run> --seed <seed>
+seed    0 | 20: finished  5.88 s                                             | 22: finished  5.94 s                                            
+seed    1 | 20: finished  7.04 s                                             | 22: crashed   6.94 s, flying to gate 5, hit pole                
+seed    2 | 20: finished  6.66 s                                             | 22: finished  7.02 s                                            
+seed    3 | 20: crashed   1.54 s, flying to gate 2, hit pole                 | 22: crashed   2.72 s, flying to gate 3, hit pole                
+seed    4 | 20: crashed   5.90 s, flying to gate 4, hit pole                 | 22: finished  7.66 s                                            
+seed    5 | 20: finished  6.28 s                                             | 22: finished  6.26 s                                            
+seed    6 | 20: finished  6.08 s                                             | 22: finished  6.18 s                                            
+seed    7 | 20: crashed   0.74 s, flying to gate 1, hit pole                 | 22: crashed   0.72 s, flying to gate 1, hit pole                
+seed    8 | 20: finished  6.48 s                                             | 22: finished  6.90 s                                            
+seed    9 | 20: crashed   2.58 s, flying to gate 3, hit pole                 | 22: finished  5.98 s                                            
+seed   10 | 20: finished  5.08 s                                             | 22: finished  5.32 s                                            
+seed   11 | 20: finished  6.56 s                                             | 22: crashed   3.34 s, flying to gate 3, hit target gate left    
+seed   12 | 20: finished  6.26 s                                             | 22: finished  6.76 s                                            
+seed   13 | 20: crashed   0.80 s, flying to gate 1, hit pole                 | 22: crashed   0.78 s, flying to gate 1, hit pole                
+seed   14 | 20: crashed   3.24 s, flying to gate 3, hit pole                 | 22: crashed   3.42 s, flying to gate 3, hit pole                
+seed   15 | 20: crashed   2.96 s, flying to gate 3, hit next gate bottom     | 22: crashed   3.20 s, flying to gate 3, hit next gate bottom    
+seed   16 | 20: crashed   3.40 s, flying to gate 3, hit gate just passed left | 22: finished  8.04 s                                            
+seed   17 | 20: crashed   1.82 s, flying to gate 2, hit pole                 | 22: finished  6.12 s                                            
+seed   18 | 20: finished  5.68 s                                             | 22: crashed   2.02 s, flying to gate 2, hit pole                
+seed   19 | 20: crashed   3.26 s, flying to gate 3, hit next gate left       | 22: crashed   3.40 s, flying to gate 3, hit next gate left      
+seed   20 | 20: crashed   4.72 s, flying to gate 3, hit target gate left     | 22: crashed   3.90 s, flying to gate 3, hit gate just passed stand
+seed   21 | 20: finished  7.24 s                                             | 22: finished  7.44 s                                            
+seed   22 | 20: crashed   6.70 s, flying to gate 5, hit gate just passed right | 22: crashed   0.68 s, flying to gate 1, hit pole                
+seed   23 | 20: crashed   0.70 s, flying to gate 1, hit pole                 | 22: crashed   0.70 s, flying to gate 1, hit pole                
+seed   24 | 20: crashed   5.54 s, flying to gate 5, hit gate just passed top | 22: crashed   5.02 s, flying to gate 4, hit target gate right   
+seed   25 | 20: finished  6.74 s                                             | 22: finished  7.04 s                                            
+seed   26 | 20: crashed   5.22 s, flying to gate 5, hit target gate left     | 22: crashed   4.82 s, flying to gate 5, hit gate just passed right
+seed   27 | 20: finished  5.86 s                                             | 22: crashed   1.90 s, flying to gate 2, hit pole                
+seed   28 | 20: finished  6.70 s                                             | 22: finished  7.28 s                                            
+seed   29 | 20: crashed   5.20 s, flying to gate 4, hit pole                 | 22: crashed   1.94 s, flying to gate 2, hit pole                
+seed   30 | 20: crashed   2.86 s, flying to gate 3, hit pole                 | 22: crashed   4.72 s, flying to gate 4, hit next gate top       
+seed   31 | 20: crashed   5.14 s, flying to gate 5, hit gate just passed right | 22: finished  6.16 s                                            
+seed   32 | 20: finished  6.60 s                                             | 22: finished  6.92 s                                            
+seed   33 | 20: finished  6.14 s                                             | 22: finished  6.76 s                                            
+seed   34 | 20: crashed   2.36 s, flying to gate 3, hit pole                 | 22: crashed   2.40 s, flying to gate 3, hit pole                
+seed   35 | 20: crashed   2.40 s, flying to gate 2, hit target gate right    | 22: crashed   3.04 s, flying to gate 3, hit pole                
+seed   36 | 20: crashed   2.60 s, flying to gate 3, hit next gate right      | 22: crashed   2.76 s, flying to gate 3, hit next gate top       
+
+# crash seeds 20: 3 4 7 9 13 14 15 16 17 19 20 22 23 24 26 29 30 31 34 35 36
+# crash seeds 22: 1 3 7 11 13 14 15 18 19 20 22 23 24 26 27 29 30 34 35 36
+# crash seeds of all runs: 3 7 13 14 15 19 20 22 23 24 26 29 30 34 35 36
