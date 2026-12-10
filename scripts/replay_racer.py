@@ -81,6 +81,8 @@ def _fly(env: RacerEnv, actor: Actor, dt: float, seed: int, render: bool = False
             obj, part, _ = _classify(prev_pos + prev_vel * dt, gates_pos, gates_quat, poles, roles,
                                      low, high)
             return f"crashed  {(t + 1) * dt:5.2f} s, flying to gate {k + 1}, hit {obj} {part}".strip()
+        if bool(info["illegal"][0]):  # A failed course, as in eval_racer.py
+            return f"illegal  {(t + 1) * dt:5.2f} s, flying to gate {k + 1}, through a non-target gate"
         if bool(term[0]) or bool(trunc[0]):
             return f"timeout  {(t + 1) * dt:5.2f} s, flying to gate {k + 1}"
     return "timeout"

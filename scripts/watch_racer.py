@@ -123,6 +123,7 @@ def watch(
         id_gates=args.get("id_gates", False),
         pass_onehot=args.get("pass_onehot", False),
         ceiling=args.get("ceiling", 0.0),
+        any_gate_crash=args.get("any_gate_crash", False),
         control=args.get("control", "attitude"),
         yaw_rate=args.get("yaw_rate", False),
         heading_frame=args.get("heading_frame", False),
