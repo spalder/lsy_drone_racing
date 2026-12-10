@@ -43,6 +43,8 @@ def watch(
     air_start_frac: float | None = None,
     air_start_sigma: float | None = None,
     front_start_frac: float | None = None,
+    pass_start_frac: float | None = None,
+    pole_start_frac: float | None = None,
     stochastic: bool = False,
     episodes: int = 20,
     speed: float = 1.0,
@@ -57,6 +59,10 @@ def watch(
         air_start_frac: Fraction of mid-air starts. Defaults to the checkpoint's training setting.
         air_start_sigma: Std of the route-start noise in m. Defaults to the training setting.
         front_start_frac: Fraction of mid-air starts in front of the target gate. Defaults to the
+            training setting.
+        pass_start_frac: Fraction of mid-air starts just behind the gate just passed. Defaults to
+            the training setting.
+        pole_start_frac: Fraction of mid-air starts with a pole in the way. Defaults to the
             training setting.
         stochastic: Sample actions like during training instead of using the mean action.
         episodes: Number of episodes to show.
@@ -128,8 +134,8 @@ def watch(
         yaw_rate=args.get("yaw_rate", False),
         heading_frame=args.get("heading_frame", False),
         air_start_yaw=args.get("air_start_yaw", False),
-        pass_start_frac=args.get("pass_start_frac", 0.0),
-        pole_start_frac=args.get("pole_start_frac", 0.0),
+        pass_start_frac=args.get("pass_start_frac", 0.0) if pass_start_frac is None else pass_start_frac,
+        pole_start_frac=args.get("pole_start_frac", 0.0) if pole_start_frac is None else pole_start_frac,
         targeted_start_speed=tuple(args.get("targeted_start_speed", (1.0, 3.0))),
     )
     dt = 1.0 / (args.get("freq", 0) or cfg.env.freq)
