@@ -422,6 +422,7 @@ class RacerEnv(VecDroneRaceEnv):
         yaw_rate: bool = False,
         heading_coef: float = 0.0,
         velocity_heading_coef: float = 0.0,
+        skip_target_slot: bool = False,
         air_start_yaw: bool = False,
         pass_start_frac: float = 0.0,
         pole_start_frac: float = 0.0,
@@ -450,8 +451,10 @@ class RacerEnv(VecDroneRaceEnv):
         self._mode = "body_rate" if control == "body_rate" else (
             "yaw_rate" if yaw_rate else "attitude"
         )
+        # Yaw-rate output with inputs in world axes: the tilt outputs are world tilts too
+        world_tilt = yaw_rate and not heading_frame and not gate_frame
         self._attitude_yaw_rate = jax.jit(
-            partial(action_map.attitude_yaw_rate, dt=1.0 / self.settings.freq)
+            partial(action_map.attitude_yaw_rate, dt=1.0 / self.settings.freq, world_tilt=world_tilt)
         )
         self._body_rates = jax.jit(action_map.body_rates)
         self._heading = jax.jit(heading_yaw)
@@ -472,6 +475,7 @@ class RacerEnv(VecDroneRaceEnv):
                 id_gates=id_gates,
                 pass_onehot=pass_onehot,
                 heading_frame=heading_frame,
+                skip_target_slot=skip_target_slot,
             )
         )
         # Yaw of the frame the last observation was built in; the next action is in that frame

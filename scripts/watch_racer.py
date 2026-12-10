@@ -133,6 +133,7 @@ def watch(
         control=args.get("control", "attitude"),
         yaw_rate=args.get("yaw_rate", False),
         heading_frame=args.get("heading_frame", False),
+        skip_target_slot=args.get("skip_target_slot", False),
         air_start_yaw=args.get("air_start_yaw", False),
         pass_start_frac=args.get("pass_start_frac", 0.0) if pass_start_frac is None else pass_start_frac,
         pole_start_frac=args.get("pole_start_frac", 0.0) if pole_start_frac is None else pole_start_frac,

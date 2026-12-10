@@ -91,6 +91,11 @@ class RacerRL(Controller):
         # Heading frame and yaw-rate output (run 26): the controller keeps the yaw setpoint
         self.heading_frame = bool(actor["heading_frame"]) if "heading_frame" in actor else False
         self.yaw_rate = bool(actor["yaw_rate"]) if "yaw_rate" in actor else False
+        # Target gate's ID slot switched off (run 27); yaw rate in world axes -> world tilts
+        self.skip_target_slot = (
+            bool(actor["skip_target_slot"]) if "skip_target_slot" in actor else False
+        )
+        self.world_tilt = self.yaw_rate and not self.heading_frame and not self.gate_frame
         control = str(actor["control"]) if "control" in actor else "attitude"
         if control != "attitude":
             raise ValueError(f"This actor was trained with {control} control; it needs attitude")
@@ -128,6 +133,7 @@ class RacerRL(Controller):
             self.pass_onehot,
             heading_frame=self.heading_frame,
             yaw_sp=np.array([self._yaw_sp], dtype=np.float32) if self.yaw_rate else None,
+            skip_target_slot=self.skip_target_slot,
         )
         x = np.asarray(x)[0]
         if self.gate_frame:
@@ -144,7 +150,7 @@ class RacerRL(Controller):
         h = actor_forward(self.params, h[None])[0]
         if self.yaw_rate:  # [roll, pitch, yaw setpoint, thrust]; the setpoint moves at the rate
             cmd, sp = self.action_map.attitude_yaw_rate(
-                h, np.float32(self._yaw_sp), np.float32(heading), self.dt
+                h, np.float32(self._yaw_sp), np.float32(heading), self.dt, self.world_tilt
             )
             self._yaw_sp = float(sp)
             return np.asarray(cmd, dtype=np.float32)

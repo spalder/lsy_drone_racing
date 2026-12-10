@@ -6,6 +6,7 @@
 #     scripts/train_run26.sh            # both runs, side by side on the one GPU
 #     scripts/train_run26.sh 26         # only run 26
 #     scripts/train_run26.sh 26b        # only run 26b
+#     scripts/train_run26.sh 27         # run 27 (world axes, target slot off)
 #     PY=... DEVICE=cpu scripts/train_run26.sh 26   # other python / device
 #     EXTRA="--num_envs 8192" scripts/train_run26.sh  # extra or overriding train_racer arguments
 set -e
@@ -36,6 +37,12 @@ RUN26B=(--control body_rate --freq 100 --gamma 0.995 --gae_lambda 0.975 --rate_c
         --heading_coef 0.01
         --note "Run 26b: run 26 with BODY-RATE control at 100 Hz instead of attitude + yaw rate: outputs [thrust, roll rate, pitch rate, yaw rate] (roll/pitch up to 10 rad/s, yaw pi rad/s). Horizon kept in seconds (gamma 0.995, GAE lambda 0.975), per-step costs halved (rate 0.005, heading 0.01). Sim only. Pair: run 26.")
 
+# 27: run 26's yaw behavior and final training setup (velocity heading 0.1, pole starts 0.3, pass
+# starts 0.15) with inputs in WORLD axes and the target gate's ID slot switched off
+RUN27=(--heading_frame False --yaw_rate True --heading_coef 0.02 --velocity_heading_coef 0.1
+       --pole_start_frac 0.3 --pass_start_frac 0.15 --skip_target_slot True
+       --note "Run 27 (level 3, from scratch): run 26 in WORLD axes. Inputs (112) as run 26 but in world x/y/z, and the target gate's ID slot switched off (corners 10 m on every axis, flag -1, left out of the normalization statistics), so the target is only the target block and never also an obstacle slot. Yaw as run 26: yaw-rate output (setpoint offset as input); roll/pitch outputs are world tilts, turned into the commanded heading. Reward and rules as run 26 incl. nose toward the target 0.02 and nose along the velocity 0.1. Starts as run 26's final setup: 80% mid-air, random headings, failure-weighted legs; of the mid-air starts 30% front, 15% pass, 30% pole.")
+
 start() {  # name, extra args...
     local name=$1; shift
     local log="runs/racer/train_$(date +%Y%m%d-%H%M%S)_${name}.log"
@@ -54,8 +61,9 @@ start() {  # name, extra args...
 case $WHICH in
     26) start 26 "${RUN26[@]}" ;;
     26b) start 26b "${RUN26B[@]}" ;;
+    27) start 27 "${RUN27[@]}" ;;
     both) start 26 "${RUN26[@]}"; sleep 5; start 26b "${RUN26B[@]}" ;;
-    *) echo "usage: $0 [26|26b|both]"; exit 1 ;;
+    *) echo "usage: $0 [26|26b|both|27]"; exit 1 ;;
 esac
 echo "Follow: tail -f <log> | grep --line-buffered '^it\\|Traceback'"
 echo "Evaluate snapshots as they come: setsid nohup scripts/eval_loop.sh > /dev/null 2>&1 &"

@@ -114,6 +114,8 @@ class Args:
     # Penalty for the nose pointing away from the horizontal velocity, per step:
     # coef x angle / pi, faded out below 0.5 m/s
     velocity_heading_coef: float = 0.0
+    # Switch off the target gate's ID slot (far placeholder, flag -1; left out of the normalization)
+    skip_target_slot: bool = False
     air_start_yaw: bool = False  # Mid-air starts face a random direction
     # Targeted mid-air starts (fractions of the mid-air starts): just behind the gate just passed,
     # and with the target leg's pole in the way; both moving at U(targeted_start_speed) m/s
@@ -249,6 +251,7 @@ def make_env(args: Args) -> JaxToTorch:
         heading_frame=args.heading_frame,
         heading_coef=args.heading_coef,
         velocity_heading_coef=args.velocity_heading_coef,
+        skip_target_slot=args.skip_target_slot,
         air_start_yaw=args.air_start_yaw,
         pass_start_frac=args.pass_start_frac,
         pole_start_frac=args.pole_start_frac,
@@ -279,10 +282,23 @@ class RunningMeanStd:
         self.count = 1e-4
         self.clip = clip
 
-    def update(self, x: Tensor):
-        """Merge the statistics of a batch (n, dim) into the running statistics."""
+    def update(self, x: Tensor, keep: Tensor | None = None):
+        """Merge the statistics of a batch (n, dim) into the running statistics.
+
+        keep (n, dim) marks the entries to count; the others (switched-off slots) are left out. A
+        column without any kept entry keeps its statistics.
+        """
         x = x.double()
-        batch_mean, batch_var, n = x.mean(0), x.var(0, unbiased=False), x.shape[0]
+        n = x.shape[0]
+        if keep is None:
+            batch_mean, batch_var = x.mean(0), x.var(0, unbiased=False)
+        else:
+            k = keep.double()
+            m = k.sum(0)
+            batch_mean = torch.where(m > 0, (x * k).sum(0) / m.clamp(min=1), self.mean)
+            batch_var = torch.where(
+                m > 0, ((x - batch_mean) ** 2 * k).sum(0) / m.clamp(min=1), self.var
+            )
         delta = batch_mean - self.mean
         total = self.count + n
         self.mean = self.mean + delta * n / total
@@ -360,6 +376,21 @@ class StructuredActor(nn.Module):
             objects = x[:, start : start + size * count].reshape(-1, count, size)
             parts.append(encoder(objects).reshape(x.shape[0], -1))
         return self.mlp(torch.cat(parts, -1))
+
+
+def off_slot_mask(x: Tensor, groups: list[tuple[int, int, int]]) -> Tensor:
+    """Entries of x (n, dim) to count in the statistics: all but switched-off gate slots.
+
+    A switched-off slot (skip_target_slot) is a 13-input gate slot whose flag (its last input) is -1.
+    """
+    keep = torch.ones_like(x, dtype=torch.bool)
+    for start, size, count in groups:
+        if size != 13:  # Gate slots only
+            continue
+        for k in range(count):
+            sl = slice(start + k * size, start + (k + 1) * size)
+            keep[:, sl] = (x[:, sl.stop - 1] != -1.0)[:, None]
+    return keep
 
 
 def tie_statistics(rms: RunningMeanStd, groups: list[tuple[int, int, int]]):
@@ -512,6 +543,7 @@ def save_checkpoint(
         control=np.str_(args.control),
         yaw_rate=np.bool_(args.yaw_rate),
         heading_frame=np.bool_(args.heading_frame),
+        skip_target_slot=np.bool_(args.skip_target_slot),
         freq=np.int32(args.freq or load_config(ROOT / "config" / args.config).env.freq),
     )
 
@@ -782,11 +814,16 @@ def train(**kwargs: Any) -> Path:
                 break
 
         # Statistics for the next rollout, from the real states of this one
-        obs_rms.update(raw_obs.reshape(-1, obs_dim)[mask])
+        x_new = raw_obs.reshape(-1, obs_dim)[mask]
+        keep = off_slot_mask(x_new, envs.unwrapped.obs_groups) if args.skip_target_slot else None
+        obs_rms.update(x_new, keep)
         if groups:
             tie_statistics(obs_rms, groups)
         if privileged:
-            critic_rms.update(raw_cobs.reshape(-1, critic_dim)[mask])
+            c_new = raw_cobs.reshape(-1, critic_dim)[mask]
+            if keep is not None:  # The critic input starts with the policy input
+                keep = torch.cat([keep, torch.ones_like(c_new[:, obs_dim:], dtype=torch.bool)], -1)
+            critic_rms.update(c_new, keep)
 
         y_pred, y_true = b_values.cpu().numpy(), b_returns.cpu().numpy()
         var_y = np.var(y_true)

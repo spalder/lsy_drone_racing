@@ -27,6 +27,8 @@ YAW_LEAD_MAX = 0.5  # rad: the yaw setpoint stays within this of the measured he
 BODY_RATE_MAX = 10.0  # rad/s: roll- and pitch-rate outputs (body-rate control)
 
 GATE_HALF_OPENING = 0.2  # Inner opening is 0.4 m square
+# A switched-off ID gate slot (skip_target_slot): all corner coordinates this far away, flag -1
+OFF_SLOT_DIST = 10.0
 # Inner corners in the gate frame, seen by a drone approaching along +x (x forward, y left, z up):
 # top-left, top-right, bottom-right, bottom-left. Reverse passes mirror y.
 _GATE_CORNERS = GATE_HALF_OPENING * jp.array(
@@ -263,6 +265,7 @@ def build_obs(
     pass_onehot: bool = False,
     heading_frame: bool = False,
     yaw_sp: Array | None = None,
+    skip_target_slot: bool = False,
 ) -> Array:
     """Network input (N, obs_dim) from a batch of race env observations. Layout in notes.md.
 
@@ -298,6 +301,8 @@ def build_obs(
     meaning (the gate order is fixed). next_rel_target gives the next gate's corners relative to the
     target gate's corners instead of to the drone: constant along a leg, it describes the track.
     frame_blend: see frame_yaw.
+    skip_target_slot switches off the target gate's ID slot: its corners read OFF_SLOT_DIST on every
+    axis and its flag -1, so the target is only the target block and never also an obstacle slot.
 
     heading_frame: the drone's own heading frame instead (x along the nose, z up, heading_yaw): it
     turns with the drone, so it never jumps. yaw_sp (N,) is the yaw setpoint of an attitude command
@@ -357,10 +362,13 @@ def build_obs(
         gates += [_corner_block(obs, order[:, k], front, rot_z) for k in range(n_obstacles)]
     if id_gates:
         front = jp.ones_like(target)
-        gates += [
-            _corner_block(obs, jp.full_like(target, g), front, rot_z)
-            for g in range(obs["gates_pos"].shape[1])
-        ]
+        target_id = obs["gate_sequence"][jp.arange(target.shape[0]), target]
+        off = jp.concatenate([jp.full(12, OFF_SLOT_DIST), jp.array([-1.0])])
+        for g in range(obs["gates_pos"].shape[1]):
+            block = _corner_block(obs, jp.full_like(target, g), front, rot_z)
+            if skip_target_slot:
+                block = jp.where((target_id == g)[:, None], off.astype(block.dtype), block)
+            gates.append(block)
     parts = [vel, rot.reshape(-1, 9), *gates, poles]
     if pass_onehot:
         parts.append(jax.nn.one_hot(jp.clip(obs["n_gates_passed"], 0, n_pass), n_pass + 1))
@@ -410,7 +418,7 @@ class ActionMap:
         return jp.clip(c * self.mass, self.thrust_min, self.thrust_max)
 
     def attitude_yaw_rate(
-        self, a: Array, yaw_sp: Array, heading: Array, dt: float
+        self, a: Array, yaw_sp: Array, heading: Array, dt: float, world_tilt: bool = False
     ) -> tuple[Array, Array]:
         """Outputs (N, 4) [c, roll, pitch, yaw rate] -> attitude command and the new yaw setpoint.
 
@@ -418,12 +426,16 @@ class ActionMap:
         measured heading. The env builds the attitude as R = Rz(yaw) Ry(pitch) Rx(roll), so roll and
         pitch are tilts relative to the commanded heading, i.e. in the drone's heading frame. The
         command is [roll, pitch, yaw, thrust], the format of the real drone's attitude interface.
+        world_tilt: the outputs are tilts in world axes instead (inputs in world axes); they are
+        turned into the commanded heading, so the same output tilts the same way whatever the yaw.
         """
         roll = TILT_SCALE * jp.clip(a[..., 1], -1.0, 1.0)
         pitch = TILT_SCALE * jp.clip(a[..., 2], -1.0, 1.0)
         yaw_sp = yaw_sp + YAW_RATE_MAX * jp.clip(a[..., 3], -1.0, 1.0) * dt
         lead = jp.clip(wrap_angle(yaw_sp - heading), -YAW_LEAD_MAX, YAW_LEAD_MAX)
         yaw_sp = wrap_angle(heading + lead)
+        if world_tilt:
+            roll, pitch = _turn_tilt(roll, pitch, -yaw_sp)  # World -> commanded heading
         return jp.stack([roll, pitch, yaw_sp, self.thrust(a[..., 0])], axis=-1), yaw_sp
 
     def body_rates(self, a: Array) -> Array:

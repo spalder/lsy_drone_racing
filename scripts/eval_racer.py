@@ -48,6 +48,7 @@ ACTOR_OPTIONS = {
     "control": (str, "attitude"),
     "yaw_rate": (bool, False),
     "heading_frame": (bool, False),
+    "skip_target_slot": (bool, False),
 }
 
 
