@@ -67,6 +67,9 @@ from lsy_drone_racing.envs.drone_race import VecDroneRaceEnv
 from lsy_drone_racing.envs.race_core import obs as race_obs
 from lsy_drone_racing.envs.utils import gate_passed
 
+# Drone center to pole axis (xy) at contact: pole radius 0.015 m + drone reach ~0.07 m
+POLE_CONTACT = 0.085
+
 GATE_DIAGONAL = 2 * GATE_HALF_OPENING * np.sqrt(2)  # Inner opening, 0.566 m
 # Spawn box: inside the arena safety limits, above the floor and below the pole tops
 SPAWN_LOW = np.array([-2.4, -1.4, 0.2])
@@ -171,6 +174,8 @@ def illegal_crossing(prev: EnvData, data: EnvData) -> Array:
         "any_gate_crash",
         "heading_coef",
         "velocity_heading_coef",
+        "pole_coef",
+        "pole_margin",
     ),
 )
 def racer_reward(
@@ -195,6 +200,8 @@ def racer_reward(
     any_gate_crash: bool = False,
     heading_coef: float = 0.0,
     velocity_heading_coef: float = 0.0,
+    pole_coef: float = 0.0,
+    pole_margin: float = 0.35,
 ) -> tuple[Array, dict[str, Array], Array]:
     """Reward, episode flags and the next via state for the transition prev -> data.
 
@@ -274,6 +281,10 @@ def racer_reward(
         # Below 0.5 m/s the direction of motion is noise (hover, takeoff): fade the term out
         weight = jp.clip(jp.linalg.norm(v_xy, axis=-1) / 0.5, 0.0, 1.0)
         reward = reward - velocity_heading_coef * angle / jp.pi * weight
+    if pole_coef > 0:  # Pole clearance: linear from pole_margin (xy, pole axis) to contact
+        d = jp.linalg.norm(data.obstacles_pos[..., :2] - p[:, None, :2], axis=-1).min(-1)
+        near = jp.clip((pole_margin - d) / (pole_margin - POLE_CONTACT), 0.0, 1.0)
+        reward = reward - pole_coef * near
     reward = reward + finish_bonus * just_finished
     reward = jp.where(crashed | wrong_way | wall | above | illegal_crash, -crash_penalty, reward)
     reward = jp.where(after_finish, 0.0, reward)
@@ -422,6 +433,8 @@ class RacerEnv(VecDroneRaceEnv):
         yaw_rate: bool = False,
         heading_coef: float = 0.0,
         velocity_heading_coef: float = 0.0,
+        pole_coef: float = 0.0,
+        pole_margin: float = 0.35,
         skip_target_slot: bool = False,
         air_start_yaw: bool = False,
         pass_start_frac: float = 0.0,
@@ -539,6 +552,8 @@ class RacerEnv(VecDroneRaceEnv):
             any_gate_crash=any_gate_crash,
             heading_coef=float(heading_coef),
             velocity_heading_coef=float(velocity_heading_coef),
+            pole_coef=float(pole_coef),
+            pole_margin=float(pole_margin),
         )
         act_dim = 3 if self._mode == "attitude" else 4
         self.single_action_space = spaces.Box(-1.0, 1.0, shape=(act_dim,), dtype=np.float32)

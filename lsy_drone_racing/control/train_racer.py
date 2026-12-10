@@ -114,6 +114,10 @@ class Args:
     # Penalty for the nose pointing away from the horizontal velocity, per step:
     # coef x angle / pi, faded out below 0.5 m/s
     velocity_heading_coef: float = 0.0
+    # Pole clearance penalty per step: pole_coef x linear from pole_margin (m, drone to pole axis,
+    # xy) down to contact
+    pole_coef: float = 0.0
+    pole_margin: float = 0.35
     # Switch off the target gate's ID slot (far placeholder, flag -1; left out of the normalization)
     skip_target_slot: bool = False
     air_start_yaw: bool = False  # Mid-air starts face a random direction
@@ -251,6 +255,8 @@ def make_env(args: Args) -> JaxToTorch:
         heading_frame=args.heading_frame,
         heading_coef=args.heading_coef,
         velocity_heading_coef=args.velocity_heading_coef,
+        pole_coef=args.pole_coef,
+        pole_margin=args.pole_margin,
         skip_target_slot=args.skip_target_slot,
         air_start_yaw=args.air_start_yaw,
         pass_start_frac=args.pass_start_frac,
