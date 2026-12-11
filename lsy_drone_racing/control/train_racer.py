@@ -125,6 +125,8 @@ class Args:
     # and with the target leg's pole in the way; both moving at U(targeted_start_speed) m/s
     pass_start_frac: float = 0.0
     pole_start_frac: float = 0.0
+    # Approach starts: on a leg 1-2.5 m before the pole nearest to it, flying at the target gate
+    approach_start_frac: float = 0.0
     targeted_start_speed: tuple[float, float] = (1.0, 3.0)
 
     # Reward. progress_coef = 5 restores the paper's ratio of progress to the other terms for
@@ -261,6 +263,7 @@ def make_env(args: Args) -> JaxToTorch:
         air_start_yaw=args.air_start_yaw,
         pass_start_frac=args.pass_start_frac,
         pole_start_frac=args.pole_start_frac,
+        approach_start_frac=args.approach_start_frac,
         targeted_start_speed=tuple(args.targeted_start_speed),
     )
     return JaxToTorch(env, torch.device(args.device))

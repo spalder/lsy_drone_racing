@@ -439,6 +439,7 @@ class RacerEnv(VecDroneRaceEnv):
         air_start_yaw: bool = False,
         pass_start_frac: float = 0.0,
         pole_start_frac: float = 0.0,
+        approach_start_frac: float = 0.0,
         targeted_start_speed: tuple[float, float] = (1.0, 3.0),
         **kwargs: object,
     ):
@@ -454,6 +455,8 @@ class RacerEnv(VecDroneRaceEnv):
         # just behind a passed gate, and with a pole between the drone and its target
         self.pass_start_frac = pass_start_frac
         self.pole_start_frac = pole_start_frac
+        # Approach starts: on a leg 1-2.5 m before the pole nearest to it, flying at the target
+        self.approach_start_frac = approach_start_frac
         self.targeted_start_speed = tuple(targeted_start_speed)
         assert control in ("attitude", "body_rate"), f"Unknown control {control}"
         super().__init__(*args, control_mode=control, **kwargs)
@@ -595,6 +598,7 @@ class RacerEnv(VecDroneRaceEnv):
         random_yaw = self.air_start_yaw
 
         pass_frac, pole_frac = self.pass_start_frac, self.pole_start_frac
+        appr_frac = self.approach_start_frac
         v_lo, v_hi = self.targeted_start_speed
 
         def air_start(data: EnvData, mask: Array, leg_logits: Array) -> EnvData:
@@ -602,6 +606,7 @@ class RacerEnv(VecDroneRaceEnv):
             keys = jax.random.split(data.sim_data.core.rng_key, 18)
             key, k_air, k_leg, k_u, k_noise, k_kind, k_fleg, k_fd, k_fnoise, k_speed, k_yaw = keys[:11]
             k_pleg, k_pu, k_oleg, k_ou, k_vt, k_yawn = keys[11:17]
+            k_aleg, k_au = jax.random.split(keys[17])
             rows = jp.arange(n)
             shape = (n, n_candidates)
             # Start kind per world: front, pass, pole or (the rest) route
@@ -609,6 +614,9 @@ class RacerEnv(VecDroneRaceEnv):
             front = kind_u < front_frac
             passk = (kind_u >= front_frac) & (kind_u < front_frac + pass_frac)
             polek = (kind_u >= front_frac + pass_frac) & (kind_u < front_frac + pass_frac + pole_frac)
+            apprk = (kind_u >= front_frac + pass_frac + pole_frac) & (
+                kind_u < front_frac + pass_frac + pole_frac + appr_frac
+            )
             # Route starts: point on a leg of the world's nominal route plus noise. The route runs
             # from the world's ground start (just reset) through its nominal gates in pass order.
             start = data.sim_data.states.pos[:, 0]
@@ -652,12 +660,34 @@ class RacerEnv(VecDroneRaceEnv):
             )
             oxy = pole[..., :2] - ou[..., :1] * to_target + ou[..., 1:2] * side
             ocand = jp.concatenate([oxy, ou[..., 2:]], -1)
-            kind = lambda f, p_, o, r: jp.where(  # noqa: E731
-                front[:, None, None], f, jp.where(passk[:, None, None], p_,
-                                                  jp.where(polek[:, None, None], o, r))
+            # Approach starts: on a leg of the route, 1-2.5 m (along the leg) before the pole nearest
+            # to the leg's line, flying at the target: the pole is in or near the direct line
+            aleg = jax.random.categorical(k_aleg, leg_logits, shape=shape)
+            a0, a1 = route[rows[:, None], aleg], route[rows[:, None], aleg + 1]  # (n, K, 3)
+            seg = a1 - a0
+            seg_len = jp.maximum(jp.linalg.norm(seg[..., :2], axis=-1, keepdims=True), 1e-6)
+            dir_xy = seg[..., :2] / seg_len
+            rel = data.obstacles_pos[:, None, :, :2] - a0[:, :, None, :2]  # (n, K, P, 2)
+            s_along = jp.clip(jp.sum(rel * dir_xy[:, :, None], -1), 0.0, seg_len)
+            lat = jp.linalg.norm(rel - s_along[..., None] * dir_xy[:, :, None], axis=-1)
+            s_pole = jp.take_along_axis(s_along, jp.argmin(lat, -1)[..., None], -1)  # (n, K, 1)
+            au = jax.random.uniform(
+                k_au, (*shape, 3), minval=jp.array([1.0, -0.2, -0.1]),
+                maxval=jp.array([2.5, 0.2, 0.1]),
             )
-            cand = jp.clip(kind(fcand, pcand, ocand, cand), low, high)
-            leg = kind(fleg[..., None], pleg[..., None], oleg[..., None], leg[..., None])[..., 0]
+            s0 = jp.clip(s_pole - au[..., :1], 0.3, jp.maximum(seg_len - 0.3, 0.3))
+            side = jp.stack([-dir_xy[..., 1], dir_xy[..., 0]], -1)
+            acand = a0 + s0 / seg_len * seg
+            acand = acand + jp.concatenate([au[..., 1:2] * side, au[..., 2:]], -1)
+            acand = acand.at[..., 2].set(jp.maximum(acand[..., 2], 0.3))
+            kind = lambda f, p_, o, a_, r: jp.where(  # noqa: E731
+                front[:, None, None], f, jp.where(passk[:, None, None], p_, jp.where(
+                    polek[:, None, None], o, jp.where(apprk[:, None, None], a_, r)))
+            )
+            cand = jp.clip(kind(fcand, pcand, ocand, acand, cand), low, high)
+            leg = kind(
+                fleg[..., None], pleg[..., None], oleg[..., None], aleg[..., None], leg[..., None]
+            )[..., 0]
             ok = clear(cand, data)
             pick = jp.argmax(ok, axis=1)  # First clear candidate
             leg, pos = leg[rows, pick], cand[rows, pick][:, None]
@@ -672,7 +702,7 @@ class RacerEnv(VecDroneRaceEnv):
             v_t = jax.random.uniform(k_vt, (n, 1), minval=v_lo, maxval=v_hi)
             v0 = jp.where(
                 passk[:, None], v_t * paxis[rows, pick],
-                jp.where(polek[:, None], v_t * to_gate,
+                jp.where((polek | apprk)[:, None], v_t * to_gate,
                          speed * jax.random.uniform(k_speed, (n, 1)) * to_gate),
             )
             states = data.sim_data.states
@@ -686,7 +716,7 @@ class RacerEnv(VecDroneRaceEnv):
                 yaw = jax.random.uniform(k_yaw, (n,), minval=-jp.pi, maxval=jp.pi)
                 along = jp.arctan2(v0[:, 1], v0[:, 0])
                 along = along + jax.random.uniform(k_yawn, (n,), minval=-0.5, maxval=0.5)
-                half = jp.where(passk | polek, along, yaw) / 2
+                half = jp.where(passk | polek | apprk, along, yaw) / 2
                 zero = jp.zeros_like(half)
                 quat = jp.stack([zero, zero, jp.sin(half), jp.cos(half)], -1)[:, None]
                 states = states.replace(quat=jp.where(a, quat, states.quat))
