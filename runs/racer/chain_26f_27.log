@@ -1,0 +1,7 @@
+17:57:59 starting 26f, log runs/racer/train_20261210-175759_26f.log
+17:59:05 26f run dir runs/racer/20261210-175801
+21:10:26 26f done: Trained 49807360 steps in 192.3 min
+27: log runs/racer/train_20261210-211056_27.log, run dir runs/racer/20261210-211058
+Follow: tail -f <log> | grep --line-buffered '^it\|Traceback'
+Evaluate snapshots as they come: setsid nohup scripts/eval_loop.sh > /dev/null 2>&1 &
+21:12:35 chain done
