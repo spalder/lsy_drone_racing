@@ -49,6 +49,8 @@ ACTOR_OPTIONS = {
     "yaw_rate": (bool, False),
     "heading_frame": (bool, False),
     "skip_target_slot": (bool, False),
+    "simple_obs": (bool, False),
+    "pole_field": (float, 0.0),
 }
 
 

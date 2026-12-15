@@ -62,6 +62,7 @@ from lsy_drone_racing.control.racer_core import (
     obs_dim,
     object_groups,
     quat2mat,
+    simple_layout,
 )
 from lsy_drone_racing.envs.drone_race import VecDroneRaceEnv
 from lsy_drone_racing.envs.race_core import obs as race_obs
@@ -385,6 +386,8 @@ class RacerEnv(VecDroneRaceEnv):
     last_action adds the previous command to the observation (0 at the start of an episode).
     exit_gate > 0 shows a virtual gate that far behind the last gate as the next gate on the last pass.
     all_gates lists every gate as an obstacle (nearest first) instead of nearest_gates other gates.
+    simple_obs uses run 28's input layout (racer_core.simple_obs_input; needs heading_frame and
+    yaw_rate); pole_field > 0 adds the pole field with that length (m) to it.
     """
 
     def __init__(
@@ -441,6 +444,8 @@ class RacerEnv(VecDroneRaceEnv):
         pole_start_frac: float = 0.0,
         approach_start_frac: float = 0.0,
         targeted_start_speed: tuple[float, float] = (1.0, 3.0),
+        simple_obs: bool = False,
+        pole_field: float = 0.0,
         **kwargs: object,
     ):
         """Create the race env in attitude mode. Remaining arguments go to VecDroneRaceEnv."""
@@ -492,6 +497,8 @@ class RacerEnv(VecDroneRaceEnv):
                 pass_onehot=pass_onehot,
                 heading_frame=heading_frame,
                 skip_target_slot=skip_target_slot,
+                simple_obs=simple_obs,
+                pole_field=pole_field,
             )
         )
         # Yaw of the frame the last observation was built in; the next action is in that frame
@@ -509,12 +516,22 @@ class RacerEnv(VecDroneRaceEnv):
         n_poles = nearest_poles or len(self.track.obstacles)
         n_id = len(self.track.gates) if id_gates else 0
         n_onehot = int(self.data.gate_sequence.shape[0]) + 1 if pass_onehot else 0
-        n_obs = obs_dim(
-            n_poles, n_gates, last_action, prev_gate, body_rates, n_id, n_onehot,
-            yaw_input=self._mode == "yaw_rate",
-        )
-        # Per-object input blocks (ID gates, poles) for shared encoders in the policy
-        self.obs_groups = object_groups(n_poles, n_gates, prev_gate, n_id)
+        if simple_obs:
+            assert heading_frame and self._mode == "yaw_rate", "simple_obs: heading frame, yaw rate"
+            n_obs, self.obs_groups = simple_layout(
+                len(self.track.gates), len(self.track.obstacles), pole_field > 0
+            )
+        else:
+            n_obs = obs_dim(
+                n_poles, n_gates, last_action, prev_gate, body_rates, n_id, n_onehot,
+                yaw_input=self._mode == "yaw_rate",
+            )
+            # Per-object input blocks (ID gates, poles) for shared encoders in the policy
+            self.obs_groups = object_groups(n_poles, n_gates, prev_gate, n_id)
+        # Mask inputs of masked groups (slot flags): left out of the normalization
+        self.raw_obs_cols = [
+            i for g in self.obs_groups if len(g) > 3 and g[3] >= 0 for i in range(g[3], g[3] + g[2])
+        ]
         # Hover cutoff: steps without a gate pass before the episode ends (0 disables it)
         stall_steps = int(round(stall_time * self.settings.freq))
         self._stall = partial(stall_cutoff, stall_steps=stall_steps)

@@ -82,6 +82,7 @@ def watch(
     agent = Agent(
         obs_dim, act_dim, args["hidden"], tuple(ck["agent"]["actor_logstd"][0].tolist()), critic_dim,
         ck.get("actor_groups"), args.get("enc_hidden", 64), args.get("enc_out", 32),
+        pool=args.get("simple_obs", False),
     )
     agent.load_state_dict(ck["agent"])
     obs_mean = ck["obs_mean"].float()
@@ -144,6 +145,8 @@ def watch(
             args.get("approach_start_frac", 0.0) if approach_start_frac is None else approach_start_frac
         ),
         targeted_start_speed=tuple(args.get("targeted_start_speed", (1.0, 3.0))),
+        simple_obs=args.get("simple_obs", False),
+        pole_field=args.get("pole_field", 0.0),
     )
     dt = 1.0 / (args.get("freq", 0) or cfg.env.freq)
     n_pass = env.data.gate_sequence.shape[0]

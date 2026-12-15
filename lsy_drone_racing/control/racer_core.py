@@ -222,16 +222,43 @@ def object_groups(
     return groups + [(start + 13 * n_id_gates, 3, n_poles)]
 
 
+# Simple layout (run 28): inputs before the gate slots. Velocity (3), body z axis (3), body rates
+# (3), yaw setpoint offset (1), waypoints 1 and 2 (7 each), active gate corners and flag (13), and
+# with pole_field the pole field (2)
+SIMPLE_DIRECT = 37
+
+
+def simple_layout(
+    n_gates: int, n_poles: int, pole_field: bool = False
+) -> tuple[int, list[tuple[int, int, int, int]]]:
+    """Input size and object groups (start, size, count, mask start) of build_obs(simple_obs=True).
+
+    [direct inputs (SIMPLE_DIRECT, + 2 with pole_field) | n_gates gate slots by ID x 13 | n_gates
+    slot flags (1 obstacle, 0 the target gate) | n_poles poles x 3]. The gate codes are multiplied
+    by the slot flags, so the target gate drops out of the obstacle sum; the poles have no mask
+    (-1). The slot flags are not normalized (train_racer keeps their statistics at mean 0, std 1).
+    """
+    gates = SIMPLE_DIRECT + 2 * pole_field
+    flags = gates + 13 * n_gates
+    poles = flags + n_gates
+    return poles + 3 * n_poles, [(gates, 13, n_gates, flags), (poles, 3, n_poles, -1)]
+
+
 def actor_forward(params: dict, h: np.ndarray) -> np.ndarray:
     """Numpy forward pass of an actor.npz export on normalized inputs h (N, obs_dim).
 
     With shared object encoders (group_start/size/count in the export), every object of a group is
     encoded by the group's layers enc<g>_W<j>; the codes replace the object inputs, in order, after
-    the other inputs (rest_idx). Every layer, including the output, ends in tanh.
+    the other inputs (rest_idx). A group with a mask (group_mask >= 0) multiplies each object's code
+    by its mask input; with group_pool the codes of a group are summed instead of kept in slot
+    order. Every layer, including the output, ends in tanh.
     """
     h = np.atleast_2d(h)
     if "group_start" in params:
         parts = [h[:, params["rest_idx"]]]
+        n_groups = len(params["group_start"])
+        masks = params["group_mask"] if "group_mask" in params else np.full(n_groups, -1)
+        pool = bool(params["group_pool"]) if "group_pool" in params else False
         groups = zip(params["group_start"], params["group_size"], params["group_count"])
         for g, (start, size, count) in enumerate(groups):
             o = h[:, start : start + size * count].reshape(h.shape[0], count, size)
@@ -239,7 +266,9 @@ def actor_forward(params: dict, h: np.ndarray) -> np.ndarray:
             while f"enc{g}_W{j}" in params:
                 o = np.tanh(o @ params[f"enc{g}_W{j}"].T + params[f"enc{g}_b{j}"])
                 j += 1
-            parts.append(o.reshape(h.shape[0], -1))
+            if masks[g] >= 0:
+                o = o * h[:, masks[g] : masks[g] + count, None]
+            parts.append(o.sum(1) if pool else o.reshape(h.shape[0], -1))
         h = np.concatenate(parts, -1)
     i = 0
     while f"W{i}" in params:
@@ -266,6 +295,8 @@ def build_obs(
     heading_frame: bool = False,
     yaw_sp: Array | None = None,
     skip_target_slot: bool = False,
+    simple_obs: bool = False,
+    pole_field: float = 0.0,
 ) -> Array:
     """Network input (N, obs_dim) from a batch of race env observations. Layout in notes.md.
 
@@ -311,7 +342,12 @@ def build_obs(
     On the last pass there is no next gate. By default the next-gate block repeats the target gate;
     with exit_gate > 0 it shows a virtual gate that far behind the target gate along its pass
     direction (same orientation and unrevealed flag): fly straight on after the last gate.
+
+    simple_obs: run 28's layout (simple_obs_input); the other layout options are ignored except
+    exit_gate and pole_field, and yaw_sp is required.
     """
+    if simple_obs:
+        return simple_obs_input(obs, yaw_sp, exit_gate, pole_field)
     n_pass = obs["gate_sequence"].shape[-1]
     target = jp.clip(obs["n_gates_passed"], 0, n_pass - 1)  # After finishing, keep the last gate
     nxt = jp.clip(target + 1, 0, n_pass - 1)  # On the last pass, repeat the target gate
@@ -382,6 +418,106 @@ def build_obs(
             roll, pitch = _turn_tilt(roll, pitch, -yaw)  # World -> frame
         parts.append(jp.stack([last_act[:, 0], roll / TILT_SCALE, pitch / TILT_SCALE], -1))
     return jp.concatenate(parts, -1)
+
+
+def _waypoint_block(
+    obs: dict[str, Array], seq_idx: Array, rot_z: Array, shift: float = 0.0
+) -> Array:
+    """Waypoint (7) of the gate of pass seq_idx (N,), in the axes of rot_z (N, 3, 3).
+
+    Center relative to the drone (3), pass direction (3) and unrevealed flag (1). shift moves the
+    waypoint that far along the pass direction (a virtual gate behind it).
+    """
+    batch = jp.arange(seq_idx.shape[0])
+    gate_id = obs["gate_sequence"][batch, seq_idx]
+    center, axis = _pass_center_axis(obs, seq_idx)
+    rel = jp.einsum("nji,nj->ni", rot_z, center + shift * axis - obs["pos"])
+    axis = jp.einsum("nji,nj->ni", rot_z, axis)
+    unrevealed = 1.0 - obs["gates_visited"][batch, gate_id].astype(rel.dtype)
+    return jp.concatenate([rel, axis, unrevealed[:, None]], -1)
+
+
+def pole_line_block(obs: dict[str, Array], center: Array, axis: Array) -> Array:
+    """Poles (N, P, 3) relative to the horizontal line from the drone to the target gate's center.
+
+    Per pole: s, the distance along the line (negative behind the drone), l, the distance across it
+    (positive to the left), and the unrevealed flag. center and axis (N, 3) are the target gate's
+    center and pass direction; within 1 mm of the center the line takes the pass direction.
+    """
+    d = center[:, :2] - obs["pos"][:, :2]
+    dist = jp.linalg.norm(d, axis=-1, keepdims=True)
+    ax = axis[:, :2] / jp.maximum(jp.linalg.norm(axis[:, :2], axis=-1, keepdims=True), 1e-6)
+    u = jp.where(dist > 1e-3, d / jp.maximum(dist, 1e-6), ax)  # (N, 2)
+    rel = obs["obstacles_pos"][..., :2] - obs["pos"][:, None, :2]  # (N, P, 2)
+    s = jp.sum(rel * u[:, None, :], -1)
+    lat = u[:, None, 0] * rel[..., 1] - u[:, None, 1] * rel[..., 0]
+    unrevealed = 1.0 - obs["obstacles_visited"].astype(rel.dtype)
+    return jp.stack([s, lat, unrevealed], -1)
+
+
+def pole_field_input(obs: dict[str, Array], rot_z: Array, length: float) -> Array:
+    """Pole field (N, 2) in the axes of rot_z.
+
+    The sum over the poles of the horizontal unit vector from the pole to the drone, weighted by
+    exp(-(d / length)^2) with d the horizontal distance.
+    """
+    rel = obs["pos"][:, None, :2] - obs["obstacles_pos"][..., :2]  # (N, P, 2), pole -> drone
+    d = jp.linalg.norm(rel, axis=-1, keepdims=True)
+    push = jp.sum(rel / jp.maximum(d, 1e-6) * jp.exp(-((d / length) ** 2)), axis=1)  # (N, 2)
+    return jp.einsum("nji,nj->ni", rot_z[:, :2, :2], push)
+
+
+def simple_obs_input(
+    obs: dict[str, Array], yaw_sp: Array, exit_gate: float = 0.0, pole_field: float = 0.0
+) -> Array:
+    """Run 28's network input (N, simple_layout size) from a batch of race env observations.
+
+    Everything but the poles is in the drone's heading frame (x along the nose, z up), relative to
+    the drone. Direct inputs: velocity (3); the body z axis (3), which fixes the attitude once the
+    heading is taken out; body rates (3); the yaw setpoint's offset from the heading (1); waypoint
+    1, the target gate, and waypoint 2, the next gate or on the last pass a virtual gate exit_gate m
+    behind the target (7 each, _waypoint_block); the target gate's inner corners and unrevealed
+    flag (13); with pole_field > 0 the pole field with that length in m (2, pole_field_input).
+    Then every gate by ID (corners as seen from its front, flag: 13 each), the slot flags (1
+    obstacle, 0 the target gate) and the poles as (s, l, unrevealed) (pole_line_block).
+    """
+    n_pass = obs["gate_sequence"].shape[-1]
+    target = jp.clip(obs["n_gates_passed"], 0, n_pass - 1)  # After finishing, keep the last gate
+    nxt = jp.clip(target + 1, 0, n_pass - 1)
+    yaw = heading_yaw(obs)
+    rot_z = _yaw_rotation(yaw)
+    vel = jp.einsum("nji,nj->ni", rot_z, obs["vel"])
+    body_z = (rot_z.mT @ quat2mat(obs["quat"]))[..., 2]  # Third column: body z in the frame
+    wp1 = _waypoint_block(obs, target, rot_z)
+    last_pass = (target == n_pass - 1)[:, None]
+    wp2 = jp.where(
+        last_pass, _waypoint_block(obs, target, rot_z, exit_gate), _waypoint_block(obs, nxt, rot_z)
+    )
+    batch = jp.arange(target.shape[0])
+    target_id = obs["gate_sequence"][batch, target]
+    n_gates = obs["gates_pos"].shape[1]
+    front = jp.ones_like(target)
+    slots = [_corner_block(obs, jp.full_like(target, g), front, rot_z) for g in range(n_gates)]
+    slot_on = (jp.arange(n_gates)[None, :] != target_id[:, None]).astype(vel.dtype)
+    center, axis = _pass_center_axis(obs, target)
+    poles = pole_line_block(obs, center, axis).reshape(target.shape[0], -1)
+    field = [pole_field_input(obs, rot_z, pole_field)] if pole_field > 0 else []
+    return jp.concatenate(
+        [
+            vel,
+            body_z,
+            obs["ang_vel"],
+            wrap_angle(yaw_sp - yaw)[:, None],
+            wp1,
+            wp2,
+            _gate_block(obs, target, rot_z),
+            *field,
+            *slots,
+            slot_on,
+            poles,
+        ],
+        -1,
+    )
 
 
 class ActionMap:

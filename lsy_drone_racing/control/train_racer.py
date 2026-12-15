@@ -128,6 +128,11 @@ class Args:
     # Approach starts: on a leg 1-2.5 m before the pole nearest to it, flying at the target gate
     approach_start_frac: float = 0.0
     targeted_start_speed: tuple[float, float] = (1.0, 3.0)
+    # Run 28's input layout (racer_core.simple_obs_input, 101 inputs): needs heading_frame and
+    # yaw_rate; implies shared encoders whose codes are summed per group, the target gate's slot
+    # masked out. pole_field > 0 adds the pole field with that length (m) as 2 more inputs.
+    simple_obs: bool = False
+    pole_field: float = 0.0
 
     # Reward. progress_coef = 5 restores the paper's ratio of progress to the other terms for
     # this slower drone (progress per step ~0.02 here vs ~0.2 in the paper).
@@ -265,6 +270,8 @@ def make_env(args: Args) -> JaxToTorch:
         pole_start_frac=args.pole_start_frac,
         approach_start_frac=args.approach_start_frac,
         targeted_start_speed=tuple(args.targeted_start_speed),
+        simple_obs=args.simple_obs,
+        pole_field=args.pole_field,
     )
     return JaxToTorch(env, torch.device(args.device))
 
@@ -336,9 +343,12 @@ def layer_init(layer: nn.Linear, std: float = np.sqrt(2), bias_const: float = 0.
 class StructuredActor(nn.Module):
     """Policy with shared per-object encoders.
 
-    groups: (start, size, count) input blocks of identical objects (racer_core.object_groups). Each
-    object of a group goes through the group's encoder (same weights for all of them); the codes
-    replace the object inputs, in slot order, after the remaining inputs. Then a 2-layer MLP.
+    groups: (start, size, count) or (start, size, count, mask start) input blocks of identical
+    objects (racer_core.object_groups, simple_layout). Each object of a group goes through the
+    group's encoder (same weights for all of them). With a mask start >= 0, each object's code is
+    multiplied by its mask input (count inputs from there, not normalized). The codes replace the
+    object inputs after the remaining inputs: in slot order, or with pool summed per group. Then a
+    2-layer MLP.
     """
 
     def __init__(
@@ -346,16 +356,20 @@ class StructuredActor(nn.Module):
         obs_dim: int,
         act_dim: int,
         hidden: int,
-        groups: list[tuple[int, int, int]],
+        groups: list[tuple[int, ...]],
         enc_hidden: int,
         enc_out: int,
+        pool: bool = False,
     ):
         """Build the encoders and the MLP; the small last layer makes the initial output ~0."""
         super().__init__()
-        self.groups = [tuple(int(v) for v in g) for g in groups]
+        self.groups = [tuple(int(v) for v in g) + (-1,) * (4 - len(g)) for g in groups]
+        self.pool = pool
         in_objects = set()
-        for start, size, count in self.groups:
+        for start, size, count, mask in self.groups:
             in_objects |= set(range(start, start + size * count))
+            if mask >= 0:
+                in_objects |= set(range(mask, mask + count))
         self.register_buffer(
             "rest_idx", torch.tensor([i for i in range(obs_dim) if i not in in_objects])
         )
@@ -366,9 +380,10 @@ class StructuredActor(nn.Module):
                 layer_init(nn.Linear(enc_hidden, enc_out)),
                 nn.Tanh(),
             )
-            for _, size, _ in self.groups
+            for _, size, _, _ in self.groups
         )
-        n_in = len(self.rest_idx) + sum(count * enc_out for _, _, count in self.groups)
+        n_codes = sum(enc_out if pool else count * enc_out for _, _, count, _ in self.groups)
+        n_in = len(self.rest_idx) + n_codes
         self.mlp = nn.Sequential(
             layer_init(nn.Linear(n_in, hidden)),
             nn.Tanh(),
@@ -381,9 +396,11 @@ class StructuredActor(nn.Module):
     def forward(self, x: Tensor) -> Tensor:
         """Action means (B, act_dim) from normalized inputs (B, obs_dim)."""
         parts = [x[:, self.rest_idx]]
-        for (start, size, count), encoder in zip(self.groups, self.encoders):
-            objects = x[:, start : start + size * count].reshape(-1, count, size)
-            parts.append(encoder(objects).reshape(x.shape[0], -1))
+        for (start, size, count, mask), encoder in zip(self.groups, self.encoders):
+            codes = encoder(x[:, start : start + size * count].reshape(-1, count, size))
+            if mask >= 0:
+                codes = codes * x[:, mask : mask + count, None]
+            parts.append(codes.sum(1) if self.pool else codes.reshape(x.shape[0], -1))
         return self.mlp(torch.cat(parts, -1))
 
 
@@ -393,7 +410,7 @@ def off_slot_mask(x: Tensor, groups: list[tuple[int, int, int]]) -> Tensor:
     A switched-off slot (skip_target_slot) is a 13-input gate slot whose flag (its last input) is -1.
     """
     keep = torch.ones_like(x, dtype=torch.bool)
-    for start, size, count in groups:
+    for start, size, count, *_ in groups:
         if size != 13:  # Gate slots only
             continue
         for k in range(count):
@@ -407,7 +424,7 @@ def tie_statistics(rms: RunningMeanStd, groups: list[tuple[int, int, int]]):
 
     A shared encoder must see every object scaled the same way.
     """
-    for start, size, count in groups:
+    for start, size, count, *_ in groups:
         sl = slice(start, start + size * count)
         mean, var = rms.mean[sl].view(count, size), rms.var[sl].view(count, size)
         pooled_mean = mean.mean(0)
@@ -426,14 +443,16 @@ class Agent(nn.Module):
         hidden: int,
         logstd_init: tuple[float, ...],
         critic_dim: int | None = None,
-        groups: list[tuple[int, int, int]] | None = None,
+        groups: list[tuple[int, ...]] | None = None,
         enc_hidden: int = 64,
         enc_out: int = 32,
+        pool: bool = False,
     ):
         """Build the networks. The small final actor layer makes the initial policy output ~0.
 
         critic_dim: input size of the critic if it differs from the actor's (privileged critic).
         groups: object input blocks for a StructuredActor with shared encoders (None: plain MLP).
+        pool: the StructuredActor sums the codes of each group.
         """
         super().__init__()
         self.critic = nn.Sequential(
@@ -445,7 +464,7 @@ class Agent(nn.Module):
         )
         if groups:
             self.actor_mean = StructuredActor(
-                obs_dim, act_dim, hidden, groups, enc_hidden, enc_out
+                obs_dim, act_dim, hidden, groups, enc_hidden, enc_out, pool
             )
         else:
             self.actor_mean = nn.Sequential(
@@ -522,6 +541,8 @@ def save_checkpoint(
             "group_start": np.array([g[0] for g in actor.groups], dtype=np.int32),
             "group_size": np.array([g[1] for g in actor.groups], dtype=np.int32),
             "group_count": np.array([g[2] for g in actor.groups], dtype=np.int32),
+            "group_mask": np.array([g[3] for g in actor.groups], dtype=np.int32),
+            "group_pool": np.bool_(actor.pool),
             "rest_idx": actor.rest_idx.cpu().numpy().astype(np.int32),
         }
         actor = actor.mlp
@@ -553,6 +574,8 @@ def save_checkpoint(
         yaw_rate=np.bool_(args.yaw_rate),
         heading_frame=np.bool_(args.heading_frame),
         skip_target_slot=np.bool_(args.skip_target_slot),
+        simple_obs=np.bool_(args.simple_obs),
+        pole_field=np.float32(args.pole_field),
         freq=np.int32(args.freq or load_config(ROOT / "config" / args.config).env.freq),
     )
 
@@ -611,11 +634,12 @@ def train(**kwargs: Any) -> Path:
     pad = lambda v: tuple(v[:act_dim]) + (v[-1],) * (act_dim - len(v))  # noqa: E731
     privileged = args.privileged_critic
     critic_dim = envs.unwrapped.critic_obs_dim if privileged else obs_dim
-    groups = envs.unwrapped.obs_groups if args.shared_encoders else None
+    groups = envs.unwrapped.obs_groups if args.shared_encoders or args.simple_obs else None
     agent = Agent(
         obs_dim, act_dim, args.hidden, pad(args.logstd_init), critic_dim, groups, args.enc_hidden,
-        args.enc_out,
+        args.enc_out, pool=args.simple_obs,
     )
+    raw_cols = envs.unwrapped.raw_obs_cols  # Mask inputs (slot flags): never normalized
     optimizer = optim.AdamW(agent.parameters(), lr=args.learning_rate, eps=1e-5)
     obs_rms = RunningMeanStd(obs_dim, args.obs_clip)
     critic_rms = RunningMeanStd(critic_dim, args.obs_clip) if privileged else None
@@ -828,6 +852,8 @@ def train(**kwargs: Any) -> Path:
         obs_rms.update(x_new, keep)
         if groups:
             tie_statistics(obs_rms, groups)
+        if raw_cols:  # The actor multiplies slot codes by these 0/1 flags: keep them as they are
+            obs_rms.mean[raw_cols], obs_rms.var[raw_cols] = 0.0, 1.0
         if privileged:
             c_new = raw_cobs.reshape(-1, critic_dim)[mask]
             if keep is not None:  # The critic input starts with the policy input

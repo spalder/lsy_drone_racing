@@ -26,3 +26,5 @@ ros_ws/build
 ros_ws/install
 ros_ws/log
 acados/
+# Training smoke tests (scripts/train_run28.sh smoke)
+runs/racer_smoke/

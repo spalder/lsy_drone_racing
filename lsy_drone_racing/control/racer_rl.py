@@ -95,6 +95,9 @@ class RacerRL(Controller):
         self.skip_target_slot = (
             bool(actor["skip_target_slot"]) if "skip_target_slot" in actor else False
         )
+        # Run 28's input layout (racer_core.simple_obs_input) and its optional pole field
+        self.simple_obs = bool(actor["simple_obs"]) if "simple_obs" in actor else False
+        self.pole_field = float(actor["pole_field"]) if "pole_field" in actor else 0.0
         self.world_tilt = self.yaw_rate and not self.heading_frame and not self.gate_frame
         control = str(actor["control"]) if "control" in actor else "attitude"
         if control != "attitude":
@@ -134,6 +137,8 @@ class RacerRL(Controller):
             heading_frame=self.heading_frame,
             yaw_sp=np.array([self._yaw_sp], dtype=np.float32) if self.yaw_rate else None,
             skip_target_slot=self.skip_target_slot,
+            simple_obs=self.simple_obs,
+            pole_field=self.pole_field,
         )
         x = np.asarray(x)[0]
         if self.gate_frame:
