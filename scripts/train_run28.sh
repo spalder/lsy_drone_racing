@@ -5,7 +5,7 @@
 #
 #     scripts/train_run28.sh smoke      # 2 iterations in the foreground: does this machine work?
 #     scripts/train_run28.sh            # 28a (seed 42) and 28b (seed 43)
-#     scripts/train_run28.sh 28a        # only one of them
+#     scripts/train_run28.sh 28a        # only one of them; 28c / 28d: seeds 44 / 45 (second machine)
 #     scripts/train_run28.sh sens       # pole test on every new snapshot of 28a/28b (foreground)
 #     PY=... DEVICE=cpu scripts/train_run28.sh        # other python / device
 #     EXTRA="--num_envs 8192" scripts/train_run28.sh  # extra or overriding train_racer arguments
@@ -72,9 +72,11 @@ case $WHICH in
             --total_timesteps 16384 --run_dir runs/racer_smoke --note "smoke test" ${EXTRA:-} ;;
     28a) start 28a --seed 42 --note "$NOTE Seed 42." ;;
     28b) start 28b --seed 43 --note "$NOTE Seed 43." ;;
+    28c) start 28c --seed 44 --note "$NOTE Seed 44." ;;
+    28d) start 28d --seed 45 --note "$NOTE Seed 45." ;;
     both) start 28a --seed 42 --note "$NOTE Seed 42."; sleep 5; start 28b --seed 43 --note "$NOTE Seed 43." ;;
     sens) sens ;;
-    *) echo "usage: $0 [smoke|28a|28b|both|sens]"; exit 1 ;;
+    *) echo "usage: $0 [smoke|28a|28b|28c|28d|both|sens]"; exit 1 ;;
 esac
 if [ "$WHICH" != smoke ] && [ "$WHICH" != sens ]; then
     echo "Follow: tail -f runs/racer/train_*_28a.log | grep --line-buffered '^it\\|Traceback'"

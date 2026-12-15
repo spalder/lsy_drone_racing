@@ -1,2 +1,7 @@
 # SCM syntax highlighting & preventing 3-way merges
 pixi.lock merge=binary linguist-language=YAML linguist-generated=true
+
+# Result logs that several machines append to: keep the lines of both sides on merge
+runs/racer/level3_evals.txt merge=union
+runs/racer/level3_eval_runs.txt merge=union
+runs/racer/pole_sensitivity.txt merge=union

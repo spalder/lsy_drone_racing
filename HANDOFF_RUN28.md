@@ -23,8 +23,9 @@ Step 1 must end with `All checks passed.` Step 2 must print two `it` lines and t
 
 ## What run 28 is
 
-Run 26's final setup with only the inputs and the policy changed. Both runs are identical except
-the seed: 28a uses seed 42, 28b seed 43. Two seeds show how much of a result is luck. Every episode
+Run 26's final setup with only the inputs and the policy changed. The runs are identical except
+the seed: 28a uses seed 42, 28b seed 43 (GPU machine); 28c (seed 44) and 28d (seed 45) are for the
+CPU machine (`DEVICE=cpu scripts/train_run28.sh 28c`). Two seeds show how much of a result is luck. Every episode
 already gets a new random level-3 layout either way.
 
 **Inputs** (`racer_core.simple_obs_input`; everything relative to the drone, heading frame, except
@@ -117,7 +118,9 @@ git add runs/racer/<28a dir> runs/racer/<28b dir> runs/racer/train_*_28a.log run
 git commit -m "Run 28a/28b: checkpoints, snapshots, logs, evals" && git push origin rl3
 ```
 
-Run dirs are a few MB each (checkpoint, actor exports, progress.csv, note.md).
+Run dirs are a few MB each (checkpoint, actor exports, progress.csv, note.md). Both machines
+append to `level3_evals.txt`, `level3_eval_runs.txt` and `pole_sensitivity.txt`; `.gitattributes`
+merges them by keeping the lines of both sides, so `git pull` doesn't conflict on them.
 
 ## Files
 
