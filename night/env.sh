@@ -1,0 +1,3 @@
+# Sourced by ab.sh; also for running the scripts here by hand:  cd night; . ./env.sh; $PY finish.py ...
+NIGHT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+export PY="$NIGHT/../.pixi/envs/gpu-tests/bin/python" PYTHONPATH="$NIGHT" XLA_PYTHON_CLIENT_PREALLOCATE=false SCIPY_ARRAY_API=1 JAX_COMPILATION_CACHE_DIR="$NIGHT/.jaxcache"

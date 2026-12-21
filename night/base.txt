@@ -1,0 +1,1 @@
+hidden=512,512,256 chidden=512,512,256 smooth=0.002 rate=0.001 stall=150 lr=1e-3 lr_max=3e-3 ent=0.005 eval_every=100 near=0.02 crash=20 n=65536 mbs=32 epochs=1 pool=32768 gamma=0.998 mirror=1

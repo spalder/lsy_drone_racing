@@ -1,0 +1,9 @@
+runs/
+logs/
+.jaxcache/
+__pycache__/
+*.tmp
+queue.txt
+ppo_new.py
+bank/
+hard.npz

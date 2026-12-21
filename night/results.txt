@@ -1,0 +1,137 @@
+== d1 
+  fin%: 23 44 57 67 73 73 | last: strict 0.730 crash 0.267 ill 0.003 lap 7.0 fails [123, 241, 271, 168, 291]
+  264M 1.40Msps ev 0.83 std 0.37 lr 6.0e-04 speed 2.21 rp 0.43 bad 0 gskip 0
+12-19 02:48:08,66.1,69.2,345.0,100.0,4500.0,46.0,20.4,0,1
+== d2 near=0.3 near_d=0.1
+  fin%: 5 36 49 59 61 62 | last: strict 0.614 crash 0.382 ill 0.003 lap 7.4 fails [253, 320, 361, 261, 369]
+  267M 1.62Msps ev 0.83 std 0.32 lr 5.3e-04 speed 2.38 rp 0.37 bad 0 gskip 0
+12-19 02:51:18,58.4,69.6,349.16,100.0,3960.0,46.0,22.9,0,1
+== d3 crash=20
+  fin%: 6 52 65 72 76 75 | last: strict 0.752 crash 0.245 ill 0.002 lap 8.0 fails [43, 284, 240, 182, 255]
+  271M 1.62Msps ev 0.78 std 0.42 lr 4.7e-04 speed 2.15 rp 0.48 bad 0 gskip 0
+12-19 02:54:28,61.2,70.1,281.83,0.0,3960.0,47.0,23.0,0,1
+== d4 vmax=0.8 vcost=0.2
+  fin%: 0 30 60 56 71 69 | last: strict 0.688 crash 0.307 ill 0.006 lap 11.5 fails [12, 275, 286, 268, 416]
+  271M 1.62Msps ev 0.97 std 0.33 lr 5.2e-04 speed 1.08 rp 0.16 bad 0 gskip 0
+12-19 02:57:28,60.6,69.5,323.98,100.0,3924.0,47.0,22.8,0,1
+== d5 n=65536 mbs=32 epochs=1 pool=32768
+  fin%: 40 70 81 79 | last: strict 0.789 crash 0.208 ill 0.004 lap 6.7 fails [47, 186, 251, 150, 217]
+  742M 4.40Msps ev 0.86 std 0.27 lr 8.0e-04 speed 2.22 rp 0.45 bad 0 gskip 0
+12-19 03:00:49,57.4,69.9,350.13,100.0,9086.0,48.0,22.2,0,1
+== e1 gamma=0.998
+  fin%: 25 51 66 76 81 80 | last: strict 0.800 crash 0.197 ill 0.002 lap 7.9 fails [54, 154, 248, 119, 233]
+  268M 1.62Msps ev 0.89 std 0.42 lr 6.0e-04 speed 2.09 rp 0.48 bad 0 gskip 0
+12-19 03:03:59,60.2,69.8,343.18,100.0,3924.0,47.0,22.8,0,1
+== e2 mirror=1
+  fin%: 43 67 77 82 84 84 | last: strict 0.843 crash 0.155 ill 0.002 lap 6.9 fails [28, 131, 181, 104, 191]
+  273M 1.62Msps ev 0.84 std 0.32 lr 1.8e-04 speed 2.17 rp 0.50 bad 0 gskip 0
+12-19 03:06:59,58.2,69.8,348.83,100.0,3926.0,48.0,22.8,0,1
+== e3 ema=0.995
+EVAL {"fin": 0.0, "strict": 0.0, "crash": 0.8738, "timeout": 0.1262, "ill": 0.0039, "lap": NaN, "lap90": NaN, "best": NaN, "fail_pass": [3783, 281, 28, 3, 1], "it": 100, "M": 52.4288, "min": 0.8043, "
+  fin%: 0 0 3 30 61 62 | last: strict 0.615 crash 0.381 ill 0.004 lap 7.5 fails [259, 356, 365, 226, 356]
+  266M 1.62Msps ev 0.81 std 0.37 lr 6.0e-04 speed 2.23 rp 0.43 bad 0 gskip 0
+12-19 03:10:19,61.9,69.8,332.27,97.0,3924.0,47.0,22.6,0,1
+== e4 cheat_mass=1
+  fin%: 28 49 61 63 68 | last: strict 0.676 crash 0.316 ill 0.002 lap 6.8 fails [203, 256, 341, 186, 310]
+  261M 1.62Msps ev 0.82 std 0.36 lr 4.6e-04 speed 2.33 rp 0.43 bad 0 gskip 0
+12-19 03:13:19,57.4,70.0,347.78,100.0,3928.0,47.0,22.4,0,1
+== f1 n=65536 mbs=32 epochs=1 pool=32768 crash=20
+  fin%: 32 77 86 90 | last: strict 0.896 crash 0.102 ill 0.002 lap 7.5 fails [12, 120, 87, 71, 127]
+  749M 4.41Msps ev 0.84 std 0.30 lr 9.2e-04 speed 2.01 rp 0.61 bad 0 gskip 0
+12-19 03:16:39,58.4,70.2,344.64,100.0,9070.0,48.0,22.3,0,1
+== h1 
+  fin%: 37 81 91 94 | last: strict 0.941 crash 0.059 ill 0.000 lap 8.1 fails [4, 27, 57, 38, 115]
+  749M 4.41Msps ev 0.91 std 0.32 lr 3.6e-04 speed 1.88 rp 0.56 bad 0 gskip 0
+12-19 03:19:49,57.0,70.0,344.79,100.0,9070.0,48.0,22.2,0,1
+== h2 feat=1
+  fin%: 62 89 95 96 | last: strict 0.954 crash 0.044 ill 0.001 lap 7.7 fails [8, 26, 59, 33, 56]
+  698M 4.30Msps ev 0.91 std 0.34 lr 3.2e-04 speed 1.95 rp 0.59 bad 0 gskip 0
+12-19 03:22:59,58.0,70.1,348.94,100.0,9074.0,47.0,21.9,0,1
+== h3 feat=1 enc=1
+  fin%: 64 89 93 | last: strict 0.930 crash 0.068 ill 0.002 lap 7.7 fails [10, 32, 94, 37, 107]
+  604M 3.76Msps ev 0.90 std 0.33 lr 2.7e-04 speed 2.09 rp 0.59 bad 0 gskip 0
+12-19 03:25:59,57.6,70.1,347.04,100.0,9076.0,47.0,21.8,0,1
+== h4 epochs=2
+  fin%: 67 95 97 | last: strict 0.964 crash 0.035 ill 0.000 lap 7.8 fails [1, 28, 34, 28, 52]
+  487M 2.86Msps ev 0.92 std 0.37 lr 3.6e-04 speed 1.93 rp 0.66 bad 0 gskip 0
+12-19 03:29:09,57.8,70.1,349.76,100.0,9070.0,48.0,22.3,0,1
+== h5 hidden=1024,1024,512 chidden=1024,1024,512
+  fin%: 34 55 | last: strict 0.544 crash 0.447 ill 0.012 lap 9.2 fails [78, 368, 579, 243, 562]
+  262M 1.66Msps ev 0.83 std 0.33 lr 9.0e-04 speed 1.76 rp 0.29 bad 0 gskip 0
+12-19 03:32:29,66.5,68.8,118.27,0.0,10522.0,47.0,15.9,0,1
+./ab.sh: line 13: l: command not found
+== h6 n=131072 mbs=64 T=16
+  fin%: 28 71 89 90 | last: strict 0.896 box 0.000 crash 0.101 ill 0.002 lap 8.3 fails [14, 118, 67, 73, 143]
+  663M 4.43Msps ev 0.91 std 0.31 lr 2.5e-04 speed 1.93 rp 0.54 bad 0 gskip 0
+12-19 03:35:49,58.1,69.6,346.12,100.0,9106.0,46.0,21.4,0,1
+== k1 epochs=2 feat=1 safe=1
+  fin%: 76 93 96 96 | last: strict 0.964 box 0.959 crash 0.036 ill 0.001 lap 7.2 fails [6, 13, 46, 22, 59]
+  631M 2.81Msps ev 0.92 std 0.38 lr 3.6e-04 speed 1.84 rp 0.45 bad 0 gskip 0
+12-19 03:39:59,57.8,70.0,347.7,100.0,9070.0,48.0,21.8,0,1
+== k2 epochs=2 feat=1 safe=1 dr=1
+  fin%: 76 92 94 95 | last: strict 0.946 box 0.942 crash 0.053 ill 0.002 lap 7.2 fails [2, 14, 53, 59, 90]
+  638M 2.79Msps ev 0.91 std 0.38 lr 4.1e-04 speed 1.81 rp 0.42 bad 0 gskip 0
+12-19 03:44:09,58.9,70.0,338.36,100.0,9072.0,49.0,21.9,0,1
+== i2 epochs=4 feat=1
+  fin%: 82 93 | last: strict 0.928 box 0.192 crash 0.071 ill 0.001 lap 8.0 fails [13, 79, 68, 69, 62]
+  271M 1.65Msps ev 0.89 std 0.36 lr 2.4e-04 speed 1.91 rp 0.64 bad 0 gskip 0
+12-19 03:47:19,57.5,70.0,347.32,100.0,9070.0,48.0,21.7,0,1
+== i3 epochs=2 feat=1 gamma=0.999
+  fin%: 74 96 96 | last: strict 0.962 box 0.271 crash 0.037 ill 0.000 lap 8.2 fails [3, 25, 39, 33, 52]
+  476M 2.80Msps ev 0.94 std 0.38 lr 2.7e-04 speed 1.88 rp 0.66 bad 0 gskip 0
+12-19 03:50:19,58.2,70.2,347.78,100.0,9070.0,48.0,21.9,0,1
+Terminated                 ./run.sh $PY ppo.py name=$n minutes=$M $BASE "$@" > logs/$n.log 2>&1
+== L1 epochs=2 feat=1 safe=1 init=k1/last.pkl lr=3e-4 anneal_to=0.05 anneal_from=0.4 eval_every=200 eval_n=8192
+Traceback (most recent call last):
+  File "<stdin>", line 3, in <module>
+IndexError: list index out of range
+12-19 03:50:39,67.2,64.4,115.61,0.0,5503.0,48.0,21.3,0,1
+Terminated                 ./run.sh $PY ppo.py name=$n minutes=$M $BASE "$@" > logs/$n.log 2>&1
+== L1 epochs=2 feat=1 safe=1 init=k1/last.pkl lr=3e-4 anneal_to=0.05 anneal_from=0.4 eval_every=200 eval_n=8192 steps=1e12
+  fin%: 98 98 98 98 | last: strict 0.980 box 0.979 crash 0.020 ill 0.000 lap 6.2 fails [5, 19, 37, 45, 58]
+  1678M 2.80Msps ev 0.94 std 0.46 lr 2.3e-04 speed 2.05 rp 0.42 bad 0 gskip 0
+12-19 04:01:19,58.2,69.7,347.55,100.0,9072.0,50.0,21.6,0,1
+== M1 epochs=2 feat=1 safe=1 init=k1/last.pkl lr=3e-4 anneal_to=0.05 anneal_from=0.4 eval_every=200 eval_n=8192 p_hard=0.25 p_replay=0.2
+  fin%: 99 99 99 99 100 100 100 100 100 100 100 100 | last: strict 0.997 box 0.996 crash 0.003 ill 0.000 lap 6.1 fails [1, 6, 5, 1, 14]
+  4842M 2.80Msps ev 0.96 std 0.34 lr 5.0e-07 speed 2.12 rp 0.64 bad 0 gskip 0
+12-19 04:31:29,65.8,69.7,348.48,100.0,9078.0,51.0,21.5,0,1
+Terminated                 ./run.sh $PY ppo.py name=$n minutes=$M $BASE "$@" > logs/$n.log 2>&1
+== R1 epochs=2 feat=1 safe=1 dr=1 init=M1/last.pkl lr=2e-4 anneal_to=0.05 anneal_from=0.5 eval_every=200 eval_n=8192 p_hard=0.25 p_replay=0.2
+  fin%: 99 100 | last: strict 0.995 box 0.995 crash 0.005 ill 0.000 lap 6.3 fails [1, 4, 8, 3, 24]
+  839M 2.15Msps ev 0.95 std 0.42 lr 1.2e-04 speed 2.04 rp 0.69 bad 0 gskip 0
+12-19 04:37:49,68.2,69.8,227.94,30.0,9933.0,50.0,18.1,0,1
+== R2 epochs=2 feat=2 safe=1 dr=1 init=M1/last.pkl lr=2e-4 anneal_to=0.05 anneal_from=0.5 eval_every=200 eval_n=8192 p_hard=0.25 p_replay=0.2
+  fin%: 99 99 100 99 99 99 100 100 99 100 100 100 100 100 100 100 100 | last: strict 0.998 box 0.998 crash 0.002 ill 0.000 lap 6.6 fails [0, 2, 0, 0, 12]
+  7080M 2.73Msps ev 0.94 std 0.29 lr 5.0e-07 speed 1.95 rp 0.62 bad 0 gskip 0
+12-19 05:23:00,58.6,70.2,349.18,100.0,9088.0,51.0,21.0,0,1
+== S1 epochs=2 feat=1 safe=1 init=M1/last.pkl lr=2e-4 anneal_to=0.05 anneal_from=0.5 eval_every=200 eval_n=8192 p_hard=0.25 p_replay=0.2 tcost=0.05
+  fin%: 99 99 100 100 100 100 | last: strict 0.997 box 0.996 crash 0.003 ill 0.000 lap 5.8 fails [0, 2, 5, 12, 9]
+  2200M 2.79Msps ev 0.94 std 0.33 lr 5.0e-07 speed 2.24 rp 0.63 bad 0 gskip 0
+12-19 05:37:10,59.0,70.0,349.3,100.0,9078.0,52.0,21.5,0,1
+== S2 epochs=2 feat=1 safe=1 init=M1/last.pkl lr=2e-4 anneal_to=0.05 anneal_from=0.5 eval_every=200 eval_n=8192 p_hard=0.25 p_replay=0.2 tcost=0.15 crash=60
+  fin%: 99 99 99 100 100 100 | last: strict 0.996 box 0.996 crash 0.004 ill 0.000 lap 5.7 fails [1, 1, 9, 11, 9]
+  2257M 2.79Msps ev 0.83 std 0.34 lr 5.0e-07 speed 2.25 rp 0.65 bad 0 gskip 0
+12-19 05:51:20,58.9,70.2,349.72,100.0,9078.0,52.0,21.5,0,1
+== S3 epochs=2 feat=1 safe=1 init=S2/last.pkl lr=2e-4 anneal_to=0.05 anneal_from=0.5 eval_every=300 eval_n=8192 p_hard=0.25 p_replay=0.2 tcost=0.5 crash=60
+  fin%: 91 92 94 95 95 | last: strict 0.950 box 0.947 crash 0.050 ill 0.000 lap 5.1 fails [95, 126, 76, 81, 33]
+  2911M 2.79Msps ev 0.98 std 0.21 lr 5.0e-07 speed 2.54 rp 0.44 bad 0 gskip 0
+12-19 06:09:50,59.0,70.3,349.64,100.0,9078.0,52.0,21.5,0,1
+== S4 epochs=2 feat=1 safe=1 init=S2/last.pkl lr=2e-4 anneal_to=0.05 anneal_from=0.5 eval_every=300 eval_n=8192 p_hard=0.25 p_replay=0.2 tcost=1.5 crash=60
+EVAL {"fin": 0.0, "strict": 0.0, "box": 0.0, "crash": 1.0, "timeout": 0.0, "ill": 0.0, "lap": NaN, "lap90": NaN, "best": NaN, "fail_pass": [8192, 0, 0, 0, 0], "it": 300, "M": 629.1456, "min": 4.0019, 
+EVAL {"fin": 0.0, "strict": 0.0, "box": 0.0, "crash": 1.0, "timeout": 0.0, "ill": 0.0, "lap": NaN, "lap90": NaN, "best": NaN, "fail_pass": [8192, 0, 0, 0, 0], "it": 600, "M": 1258.2912, "min": 7.7759,
+EVAL {"fin": 0.0, "strict": 0.0, "box": 0.0, "crash": 1.0, "timeout": 0.0, "ill": 0.0, "lap": NaN, "lap90": NaN, "best": NaN, "fail_pass": [8192, 0, 0, 0, 0], "it": 900, "M": 1887.4368, "min": 11.5497
+  fin%: 0 0 0 0 0 | last: strict 0.000 box 0.000 crash 1.000 ill 0.000 lap nan fails [8192, 0, 0, 0, 0]
+  2965M 2.79Msps ev 0.98 std 0.16 lr 5.0e-07 speed 1.27 rp 0.00 bad 0 gskip 0
+12-19 06:28:00,59.9,70.3,348.95,100.0,9078.0,52.0,21.5,0,1
+== F1 epochs=2 feat=2 safe=1 dr=1 init=R2/last.pkl lr=2e-4 anneal_to=0.03 anneal_from=0.5 eval_every=300 eval_n=8192 p_hard=0.25 p_replay=0.2 tcost=0.1 crash=60
+  fin%: 99 99 100 100 100 99 99 100 99 100 100 100 100 100 100 100 100 100 100 | last: strict 0.998 box 0.998 crash 0.002 ill 0.000 lap 6.1 fails [1, 1, 1, 1, 12]
+  11922M 2.73Msps ev 0.83 std 0.26 lr 3.0e-07 speed 2.08 rp 0.62 bad 0 gskip 0
+12-19 07:43:21,60.2,70.6,346.65,100.0,9086.0,52.0,21.3,0,1
+== Z1 epochs=2 feat=2 safe=1 dr=1 seed=7 anneal_to=0.03 anneal_from=0.5 eval_every=300 eval_n=8192 p_hard=0.25 p_replay=0.2 tcost=0.05
+  fin%: 90 95 96 97 98 99 99 99 99 99 99 99 99 99 100 100 | last: strict 0.995 box 0.994 crash 0.005 ill 0.000 lap 6.1 fails [1, 6, 7, 10, 16]
+  9460M 2.73Msps ev 0.91 std 0.23 lr 3.0e-07 speed 2.11 rp 0.57 bad 0 gskip 0
+12-19 08:43:31,66.9,71.2,350.01,100.0,9491.0,53.0,14.7,0,1
+== B1 epochs=2 feat=2 safe=1 dr=1 init=F1/last.pkl lr=2e-4 anneal_to=0.03 anneal_from=0.5 eval_every=200 eval_n=8192 p_hard=0.25 p_replay=0.2 tcost=0.1 crash=60 p_l2=0.15 p_tight=0.25 fvel=8 fv0=1.0
+  fin%: 99 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 | last: strict 0.999 box 0.999 crash 0.001 ill 0.000 lap 6.3 fails [0, 0, 0, 2, 6]
+  9288M 2.73Msps ev 0.89 std 0.26 lr 3.0e-07 speed 1.91 rp 0.55 bad 0 gskip 0
+12-19 11:00:24,62.4,69.4,347.49,100.0,9247.0,50.0,19.6,0,1
